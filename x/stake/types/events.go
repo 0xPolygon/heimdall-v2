@@ -6,6 +6,7 @@ var (
 	EventTypeSignerUpdate   = "signer-update"
 	EventTypeStakeUpdate    = "stake-update"
 	EventTypeValidatorExit  = "validator-exit"
+	EventTypeStakeMigration = "stake-migration"
 	EventTypePolygonStaking = "polygon-staking"
 
 	AttributeKeySigner         = "signer"

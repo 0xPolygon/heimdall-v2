@@ -51,6 +51,7 @@ func TestNextStoredStakeNonce(t *testing.T) {
 				&types.MsgStakeUpdate{ValId: 1, Nonce: got},
 				&types.MsgSignerUpdate{ValId: 1, Nonce: got},
 				&types.MsgValidatorExit{ValId: 1, Nonce: got},
+				&types.MsgStakeMigration{ValId: 1, Nonce: got},
 				&types.MsgPolygonValidatorRegister{ValId: 1, Nonce: got},
 				&types.MsgPolygonStakeUpdate{ValId: 1, Nonce: got},
 				&types.MsgPolygonSignerUpdate{ValId: 1, Nonce: got},

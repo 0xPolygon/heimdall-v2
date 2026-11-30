@@ -15,25 +15,28 @@ const (
 
 	// Transaction API methods.
 
-	ValidatorJoinMethod = "ValidatorJoin"
-	StakeUpdateMethod   = "StakeUpdate"
-	SignerUpdateMethod  = "SignerUpdate"
-	ValidatorExitMethod = "ValidatorExit"
+	ValidatorJoinMethod  = "ValidatorJoin"
+	StakeUpdateMethod    = "StakeUpdate"
+	SignerUpdateMethod   = "SignerUpdate"
+	ValidatorExitMethod  = "ValidatorExit"
 	PolygonStakingMethod = "PolygonStaking"
+	StakeMigrationMethod = "StakeMigration"
 
 	// Side message handler methods.
 
-	SideHandleMsgValidatorJoinMethod = "SideHandleMsgValidatorJoin"
-	SideHandleMsgStakeUpdateMethod   = "SideHandleMsgStakeUpdate"
-	SideHandleMsgSignerUpdateMethod  = "SideHandleMsgSignerUpdate"
-	SideHandleMsgValidatorExitMethod = "SideHandleMsgValidatorExit"
-	SideHandlePolygonStakingMethod   = "SideHandlePolygonStaking"
+	SideHandleMsgValidatorJoinMethod  = "SideHandleMsgValidatorJoin"
+	SideHandleMsgStakeUpdateMethod    = "SideHandleMsgStakeUpdate"
+	SideHandleMsgSignerUpdateMethod   = "SideHandleMsgSignerUpdate"
+	SideHandleMsgValidatorExitMethod  = "SideHandleMsgValidatorExit"
+	SideHandlePolygonStakingMethod    = "SideHandlePolygonStaking"
+	SideHandleMsgStakeMigrationMethod = "SideHandleMsgStakeMigration"
 
 	// Post message handler methods.
 
-	PostHandleMsgValidatorJoinMethod = "PostHandleMsgValidatorJoin"
-	PostHandleMsgStakeUpdateMethod   = "PostHandleMsgStakeUpdate"
-	PostHandleMsgSignerUpdateMethod  = "PostHandleMsgSignerUpdate"
-	PostHandleMsgValidatorExitMethod = "PostHandleMsgValidatorExit"
-	PostHandlePolygonStakingMethod   = "PostHandlePolygonStaking"
+	PostHandleMsgValidatorJoinMethod  = "PostHandleMsgValidatorJoin"
+	PostHandleMsgStakeUpdateMethod    = "PostHandleMsgStakeUpdate"
+	PostHandleMsgSignerUpdateMethod   = "PostHandleMsgSignerUpdate"
+	PostHandleMsgValidatorExitMethod  = "PostHandleMsgValidatorExit"
+	PostHandlePolygonStakingMethod    = "PostHandlePolygonStaking"
+	PostHandleMsgStakeMigrationMethod = "PostHandleMsgStakeMigration"
 )

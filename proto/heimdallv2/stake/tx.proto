@@ -25,6 +25,9 @@ service Msg {
   // ValidatorExit processes a validator exiting the network.
   rpc ValidatorExit(MsgValidatorExit) returns (MsgValidatorExitResponse);
 
+  // StakeMigration defines a method for stake leaving Ethereum for Polygon.
+  rpc StakeMigration(MsgStakeMigration) returns (MsgStakeMigrationResponse);
+
   // PolygonValidatorRegister defines a method for a validator registering on
   // the Polygon staking contract.
   rpc PolygonValidatorRegister(MsgPolygonValidatorRegister)
@@ -249,3 +252,44 @@ message MsgPolygonValidatorExit {
 }
 
 message MsgPolygonValidatorExitResponse {}
+
+// MsgStakeMigration relays a migration of stake from Ethereum to Polygon: the
+// StakeUpdate that StakingInfo logs with the validator's new Ethereum total,
+// and the StakeMigrated or ValidatorMigrated that EventsHub logs beside it in
+// the same transaction. The two are applied as one step.
+message MsgStakeMigration {
+  option (cosmos.msg.v1.signer) = "from";
+  option (amino.name) = "heimdallv2/MsgStakeMigration";
+  option (gogoproto.equal) = false;
+  option (gogoproto.goproto_getters) = true;
+  string from = 1 [
+    (amino.dont_omitempty) = true,
+    (cosmos_proto.scalar) = "cosmos.AddressString"
+  ];
+  uint64 val_id = 2 [ (amino.dont_omitempty) = true ];
+  // The validator's stake in Ethereum's ledger after the migration, in wei.
+  string new_amount = 3 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int"
+  ];
+  // POL that left the validator's Ethereum stake, in wei.
+  string migrated_amount = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int"
+  ];
+  // True for ValidatorMigrated, the validator's own stake; false for
+  // StakeMigrated, a delegator's.
+  bool validator_migration = 5 [ (amino.dont_omitempty) = true ];
+  bytes tx_hash = 6 [ (amino.dont_omitempty) = true ];
+  // Log index of the StakeUpdate.
+  uint64 log_index = 7 [ (amino.dont_omitempty) = true ];
+  // Log index of the migration event.
+  uint64 migration_log_index = 8 [ (amino.dont_omitempty) = true ];
+  uint64 block_number = 9 [ (amino.dont_omitempty) = true ];
+  // The validator's Ethereum nonce, which both events carry.
+  uint64 nonce = 10 [ (amino.dont_omitempty) = true ];
+}
+
+message MsgStakeMigrationResponse {}

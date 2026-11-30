@@ -15,6 +15,7 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	legacy.RegisterAminoMsg(cdc, &MsgStakeUpdate{}, "heimdall-v2/stake/MsgStakeUpdate")
 	legacy.RegisterAminoMsg(cdc, &MsgSignerUpdate{}, "heimdall-v2/stake/MsgSignerUpdate")
 	legacy.RegisterAminoMsg(cdc, &MsgValidatorExit{}, "heimdall-v2/stake/MsgValidatorExit")
+	legacy.RegisterAminoMsg(cdc, &MsgStakeMigration{}, "heimdallv2/MsgStakeMigration")
 	legacy.RegisterAminoMsg(cdc, &MsgPolygonValidatorRegister{}, "heimdallv2/MsgPolygonValidatorRegister")
 	legacy.RegisterAminoMsg(cdc, &MsgPolygonStakeUpdate{}, "heimdallv2/MsgPolygonStakeUpdate")
 	legacy.RegisterAminoMsg(cdc, &MsgPolygonSignerUpdate{}, "heimdallv2/MsgPolygonSignerUpdate")
@@ -28,6 +29,7 @@ func RegisterInterfaces(registry types.InterfaceRegistry) {
 		&MsgStakeUpdate{},
 		&MsgSignerUpdate{},
 		&MsgValidatorExit{},
+		&MsgStakeMigration{},
 		&MsgPolygonValidatorRegister{},
 		&MsgPolygonStakeUpdate{},
 		&MsgPolygonSignerUpdate{},

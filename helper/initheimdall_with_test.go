@@ -65,6 +65,7 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 
 	// Only a local/devnet node takes the native staking height from the environment.
 	t.Setenv(NativeStakingHeightEnv, "250")
+	t.Setenv(EventsHubAddressEnv, "0x00000000000000000000000000000000000000E5")
 	for chain, want := range map[string]int64{"local": 250, MainChain: 0, MumbaiChain: 0, AmoyChain: 0} {
 		conf = CustomAppConfig{}
 		InitHeimdallConfigWith(t.Context(), mkTestHome(t, rpcURL, chain), "")
@@ -76,6 +77,13 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 			wantContract = DefaultPolygonStakingAddress
 		}
 		require.Equal(t, wantContract, GetPolygonStakingAddress(), chain)
+
+		// and only a local node takes an EventsHub from the environment
+		wantHub := ""
+		if chain == "local" {
+			wantHub = "0x00000000000000000000000000000000000000E5"
+		}
+		require.Equal(t, wantHub, GetEventsHubAddress(), chain)
 	}
 }
 
@@ -137,6 +145,7 @@ func restoreInitGlobals(t *testing.T) {
 	origPurley := purleyHeight
 	origNativeStaking := nativeStakingHeight
 	origPolygonStaking := polygonStakingAddress
+	origEventsHub := eventsHubAddress
 	t.Cleanup(func() {
 		conf = origConf
 		Logger = origLogger
@@ -163,6 +172,7 @@ func restoreInitGlobals(t *testing.T) {
 		purleyHeight = origPurley
 		nativeStakingHeight = origNativeStaking
 		polygonStakingAddress = origPolygonStaking
+		eventsHubAddress = origEventsHub
 	})
 }
 

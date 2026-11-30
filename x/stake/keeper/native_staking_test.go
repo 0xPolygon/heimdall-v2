@@ -311,6 +311,37 @@ func TestPolygonEventsStoreFaults(t *testing.T) {
 		})
 	}
 
+	t.Run("stake migration", func(t *testing.T) {
+		helper.SetEventsHubAddress("0x00000000000000000000000000000000000000E5")
+		t.Cleanup(func() { helper.SetEventsHubAddress("") })
+		migrate := func(e *env) error {
+			return post(e, types.NewMsgStakeMigration(relayer, 1, tenthsOfPOL(40), tenthsOfPOL(60), false, txHash, 3, 4, 10, 2))
+		}
+
+		for name, fault := range map[string]struct {
+			prefix  []byte
+			garbage []byte
+		}{
+			"sequence write":          {prefix: types.StakeSequenceKey},
+			"stake record write":      {prefix: types.ValidatorStakeKey},
+			"validator write":         {prefix: types.ValidatorsKey},
+			"unreadable stake record": {garbage: stakeRecordKey(1)},
+		} {
+			key := storetypes.NewKVStoreKey(types.StoreKey)
+			failWrites := false
+			storeService := failingStoreService{KVStoreService: runtime.NewKVStoreService(key), prefix: fault.prefix, fail: &failWrites}
+			ctx, keeper := newGenesisTestKeeper(t, storeService, key)
+			keeper.InitGenesis(ctx, exportedGenesis(t))
+			e := &env{ctx: ctx, keeper: &keeper}
+
+			if fault.garbage != nil {
+				require.NoError(t, storeService.KVStoreService.OpenKVStore(ctx).Set(fault.garbage, []byte{0xff}))
+			}
+			failWrites = fault.prefix != nil
+			require.Error(t, migrate(e), name)
+		}
+	})
+
 	// a validator ID mapped to a signer that has no validator record
 	key := storetypes.NewKVStoreKey(types.StoreKey)
 	ctx, keeper := newGenesisTestKeeper(t, runtime.NewKVStoreService(key), key)

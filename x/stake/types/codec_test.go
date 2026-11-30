@@ -42,6 +42,7 @@ func TestRegisterLegacyAminoCodec(t *testing.T) {
 		})
 
 		for name, polygonMsg := range map[string]sdk.Msg{
+			"heimdallv2/MsgStakeMigration":           &types.MsgStakeMigration{ValId: 1},
 			"heimdallv2/MsgPolygonValidatorRegister": &types.MsgPolygonValidatorRegister{ValId: 1},
 			"heimdallv2/MsgPolygonStakeUpdate":       &types.MsgPolygonStakeUpdate{ValId: 1},
 			"heimdallv2/MsgPolygonSignerUpdate":      &types.MsgPolygonSignerUpdate{ValId: 1},

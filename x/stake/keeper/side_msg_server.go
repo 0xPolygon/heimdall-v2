@@ -51,6 +51,8 @@ func (s *sideMsgServer) SideTxHandler(methodName string) sidetxs.SideTxHandler {
 		return s.SideHandleMsgSignerUpdate
 	case validatorExitMethod:
 		return s.SideHandleMsgValidatorExit
+	case stakeMigrationMethod:
+		return s.SideHandleMsgStakeMigration
 	case polygonRegisterMethod, polygonStakeUpdateMethod, polygonSignerUpdateMethod, polygonExitMethod:
 		return s.SideHandlePolygonStakingMsg
 	default:
@@ -69,6 +71,8 @@ func (s *sideMsgServer) PostTxHandler(methodName string) sidetxs.PostTxHandler {
 		return s.PostHandleMsgSignerUpdate
 	case validatorExitMethod:
 		return s.PostHandleMsgValidatorExit
+	case stakeMigrationMethod:
+		return s.PostHandleMsgStakeMigration
 	case polygonRegisterMethod, polygonStakeUpdateMethod, polygonSignerUpdateMethod, polygonExitMethod:
 		return s.PostHandlePolygonStakingMsg
 	default:
@@ -329,8 +333,8 @@ func (s *sideMsgServer) SideHandleMsgStakeUpdate(ctx sdk.Context, msgI sdk.Msg) 
 		return sidetxs.Vote_VOTE_NO
 	}
 
-	// set validator amount
-	if !helper.ValidateVotingPower(msg.NewAmount.BigInt(), s.k.Logger(ctx), msg.ValId, "stake") {
+	if err = checkEthereumStake(ctx.BlockHeight(), msg.NewAmount); err != nil {
+		s.k.Logger(ctx).Error("Invalid stake amount", hmTypes.LogKeyValidatorID, msg.ValId, hmTypes.LogKeyError, err)
 		return sidetxs.Vote_VOTE_NO
 	}
 
@@ -385,6 +389,11 @@ func (s *sideMsgServer) SideHandleMsgStakeUpdate(ctx sdk.Context, msgI sdk.Msg) 
 		s.k.Logger(ctx).Error(hmTypes.ErrMsgNonceMismatch,
 			hmTypes.LogKeyMsgNonce, msg.Nonce,
 			hmTypes.LogKeyNonceFromTx, eventLog.Nonce)
+		return sidetxs.Vote_VOTE_NO
+	}
+
+	if s.k.isMigration(ctx, receipt, msg.ValId, msg.Nonce) {
+		s.k.Logger(ctx).Error("Stake update has a migration event beside it and is relayed as a MsgStakeMigration", hmTypes.LogKeyValidatorID, msg.ValId)
 		return sidetxs.Vote_VOTE_NO
 	}
 

@@ -12,7 +12,9 @@ import (
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/golang/mock/gomock"
 
+	"github.com/0xPolygon/heimdall-v2/contracts/eventshub"
 	"github.com/0xPolygon/heimdall-v2/contracts/polygonstaking"
+	"github.com/0xPolygon/heimdall-v2/contracts/stakinginfo"
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/helper/mocks"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
@@ -23,6 +25,8 @@ import (
 )
 
 const polygonForkHeight = 100
+
+var eventsHub = common.HexToAddress("0x00000000000000000000000000000000000000e5")
 
 var polygonRelayer = common.HexToAddress("0x00000000000000000000000000000000000000f1").Hex()
 
@@ -41,6 +45,28 @@ type borFake struct {
 	receipts   map[common.Hash]*ethTypes.Receipt
 	headers    map[uint64]*ethTypes.Header
 	receiptErr error
+
+	// receipts of Ethereum transactions, all taken as confirmed
+	ethereumReceipts map[common.Hash]*ethTypes.Receipt
+	// how many logs were handed to a migration decoder
+	migrationDecodes int
+}
+
+func (f *borFake) GetConfirmedTxReceipt(_ context.Context, hash common.Hash, _ uint64) (*ethTypes.Receipt, error) {
+	return f.ethereumReceipts[hash], nil
+}
+
+func (f *borFake) DecodeValidatorStakeUpdateEvent(a string, r *ethTypes.Receipt, i uint64) (*stakinginfo.StakinginfoStakeUpdate, error) {
+	return f.decoder.DecodeValidatorStakeUpdateEvent(a, r, i)
+}
+
+func (f *borFake) DecodeStakeMigratedEvent(a string, r *ethTypes.Receipt, i uint64) (*eventshub.EventshubStakeMigrated, error) {
+	f.migrationDecodes++
+	return f.decoder.DecodeStakeMigratedEvent(a, r, i)
+}
+
+func (f *borFake) DecodeValidatorMigratedEvent(a string, r *ethTypes.Receipt, i uint64) (*eventshub.EventshubValidatorMigrated, error) {
+	return f.decoder.DecodeValidatorMigratedEvent(a, r, i)
 }
 
 func (f *borFake) GetBorTxReceipt(hash common.Hash) (*ethTypes.Receipt, error) {
@@ -94,6 +120,8 @@ func (s *KeeperTestSuite) setupPolygon() *polygonEnv {
 			decoder:         decoder,
 			receipts:        map[common.Hash]*ethTypes.Receipt{},
 			headers:         map[uint64]*ethTypes.Header{},
+
+			ethereumReceipts: map[common.Hash]*ethTypes.Receipt{},
 		},
 	}
 	s.stakeKeeper.SetContractCaller(env.bor)
@@ -110,9 +138,11 @@ func (s *KeeperTestSuite) setupPolygon() *polygonEnv {
 
 	helper.SetNativeStakingHeight(polygonForkHeight)
 	helper.SetPolygonStakingAddress(env.contract.Hex())
+	helper.SetEventsHubAddress(eventsHub.Hex())
 	s.T().Cleanup(func() {
 		helper.SetNativeStakingHeight(0)
 		helper.SetPolygonStakingAddress("")
+		helper.SetEventsHubAddress("")
 	})
 
 	return env

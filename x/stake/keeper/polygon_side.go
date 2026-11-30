@@ -120,7 +120,12 @@ func matchEvent[E any](event *E, err error, matches func(*E) bool) error {
 }
 
 func sameEvent(msg types.PolygonStakingMsg, valID, nonce *big.Int) bool {
-	return valID.IsUint64() && valID.Uint64() == msg.GetValId() && nonce.IsUint64() && nonce.Uint64() == msg.GetNonce()
+	return eventIs(msg.GetValId(), msg.GetNonce(), valID, nonce)
+}
+
+// eventIs reports whether an event's validator ID and nonce are the given ones.
+func eventIs(valID, nonce uint64, eventValID, eventNonce *big.Int) bool {
+	return eventValID.IsUint64() && eventValID.Uint64() == valID && eventNonce.IsUint64() && eventNonce.Uint64() == nonce
 }
 
 // matchSigner checks the message's public key against the event's 64-byte key and signer address.

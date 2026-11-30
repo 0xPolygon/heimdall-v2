@@ -7,6 +7,7 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
+	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
@@ -66,4 +67,19 @@ func (k *Keeper) setEthereumStake(ctx context.Context, valID uint64, amount math
 	}
 
 	return stake.VotingPower(), nil
+}
+
+// checkEthereumStake checks the amount of an Ethereum stake update. It must be at least one POL
+// before the native staking fork. From the fork a validator's Ethereum stake can be anything up
+// to the maximum, zero included, while it has stake on Polygon.
+func checkEthereumStake(height int64, amount math.Int) error {
+	if !helper.IsNativeStaking(height) {
+		_, err := helper.GetPowerFromAmount(amount.BigInt())
+		return err
+	}
+	if amount.GT(types.MaxValidatorStake) {
+		return errors.New("amount is above the maximum stake")
+	}
+
+	return nil
 }

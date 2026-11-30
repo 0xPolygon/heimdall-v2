@@ -79,3 +79,60 @@ func TestPolygonStakingMsgsValidateBasic(t *testing.T) {
 	key := secp256k1.PubKey{Key: pubKey}
 	require.Equal(t, key.Address().Bytes(), common.HexToAddress(SignerAddress(pubKey)).Bytes())
 }
+
+func TestMsgStakeMigrationValidateBasic(t *testing.T) {
+	from := common.HexToAddress("0x00000000000000000000000000000000000000f1").Hex()
+	valid := func() *MsgStakeMigration {
+		return NewMsgStakeMigration(from, 7, math.NewInt(40), math.NewInt(60), true, common.Hash{1}.Bytes(), 3, 4, 900, 12)
+	}
+
+	msg := valid()
+	require.NoError(t, msg.ValidateBasic())
+	require.Equal(t, []uint64{7, 3, 4, 900, 12}, []uint64{msg.ValId, msg.LogIndex, msg.MigrationLogIndex, msg.BlockNumber, msg.Nonce})
+	require.True(t, msg.ValidatorMigration)
+
+	for name, mutate := range map[string]func(*MsgStakeMigration){
+		"new amount zero":            func(m *MsgStakeMigration) { m.NewAmount = math.ZeroInt() },
+		"new amount at the maximum":  func(m *MsgStakeMigration) { m.NewAmount = MaxValidatorStake },
+		"migrated amount at maximum": func(m *MsgStakeMigration) { m.MigratedAmount = MaxValidatorStake },
+		"migrated amount of one wei": func(m *MsgStakeMigration) { m.MigratedAmount = math.OneInt() },
+	} {
+		msg := valid()
+		mutate(msg)
+		require.NoError(t, msg.ValidateBasic(), name)
+	}
+
+	for name, mutate := range map[string]func(*MsgStakeMigration){
+		"validator ID zero":         func(m *MsgStakeMigration) { m.ValId = 0 },
+		"sender not hex":            func(m *MsgStakeMigration) { m.From = "relayer" },
+		"sender empty":              func(m *MsgStakeMigration) { m.From = "" },
+		"new amount unset":          func(m *MsgStakeMigration) { m.NewAmount = math.Int{} },
+		"new amount negative":       func(m *MsgStakeMigration) { m.NewAmount = math.NewInt(-1) },
+		"new amount above limit":    func(m *MsgStakeMigration) { m.NewAmount = MaxValidatorStake.AddRaw(1) },
+		"migrated amount unset":     func(m *MsgStakeMigration) { m.MigratedAmount = math.Int{} },
+		"migrated amount zero":      func(m *MsgStakeMigration) { m.MigratedAmount = math.ZeroInt() },
+		"migrated amount negative":  func(m *MsgStakeMigration) { m.MigratedAmount = math.NewInt(-1) },
+		"migrated amount too large": func(m *MsgStakeMigration) { m.MigratedAmount = MaxValidatorStake.AddRaw(1) },
+		"short tx hash":             func(m *MsgStakeMigration) { m.TxHash = m.TxHash[:31] },
+		"one log for both events":   func(m *MsgStakeMigration) { m.MigrationLogIndex = m.LogIndex },
+	} {
+		msg := valid()
+		mutate(msg)
+		require.Error(t, msg.ValidateBasic(), name)
+	}
+}
+
+// A zero Ethereum total is a valid stake update message. Whether a block may carry it is decided
+// by height, in the message server.
+func TestMsgStakeUpdateAllowsZero(t *testing.T) {
+	from := common.HexToAddress("0x00000000000000000000000000000000000000f1").Hex()
+
+	msg, err := NewMsgStakeUpdate(from, 1, math.ZeroInt(), common.Hash{1}.Bytes(), 0, 10, 1)
+	require.NoError(t, err)
+	require.NoError(t, msg.ValidateBasic())
+
+	msg.NewAmount = math.NewInt(-1)
+	require.Error(t, msg.ValidateBasic())
+	msg.NewAmount = math.Int{}
+	require.Error(t, msg.ValidateBasic())
+}

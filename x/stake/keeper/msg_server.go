@@ -146,13 +146,22 @@ func (srv msgServer) StakeUpdate(ctx context.Context, msg *types.MsgStakeUpdate)
 		return nil, errors.Wrapf(sdkerrors.ErrConflict, hmTypes.ErrMsgOldEventsNotAllowed)
 	}
 
-	// set validator amount
-	_, err = helper.GetPowerFromAmount(msg.NewAmount.BigInt())
-	if err != nil {
+	// Before the native staking fork this keeps a total below one POL, zero included, out of blocks.
+	if err = checkEthereumStake(sdk.UnwrapSDKContext(ctx).BlockHeight(), msg.NewAmount); err != nil {
 		return nil, errorsmod.Wrap(types.ErrInvalidMsg, fmt.Sprintf("invalid amount %s for validator %d", msg.NewAmount, msg.ValId))
 	}
 
 	return &types.MsgStakeUpdateResponse{}, nil
+}
+
+// StakeMigration relays stake leaving Ethereum for Polygon. Before the native staking fork it
+// fails, so a proposal that carries one is rejected.
+func (srv msgServer) StakeMigration(ctx context.Context, msg *types.MsgStakeMigration) (_ *types.MsgStakeMigrationResponse, err error) {
+	defer recordStakeTransactionMetric(api.StakeMigrationMethod, time.Now(), &err)
+
+	err = srv.k.unprocessedMigration(ctx, sdk.UnwrapSDKContext(ctx).BlockHeight(), msg)
+
+	return &types.MsgStakeMigrationResponse{}, err
 }
 
 // SignerUpdate defines a method for updating the validator's signer

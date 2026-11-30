@@ -80,6 +80,8 @@ func NonceUpdate(msg sdk.Msg) (uint64, uint64, bool) {
 		return msg.ValId, msg.Nonce, true
 	case *types.MsgValidatorExit:
 		return msg.ValId, msg.Nonce, true
+	case *types.MsgStakeMigration:
+		return msg.ValId, msg.Nonce, true
 	default:
 		return 0, 0, false
 	}

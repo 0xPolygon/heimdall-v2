@@ -340,6 +340,14 @@ var polygonStakingAddress string
 // DefaultPolygonStakingAddress.
 const PolygonStakingAddressEnv = "HEIMDALL_POLYGON_STAKING_ADDRESS"
 
+// eventsHubAddress is Ethereum's EventsHub, which logs StakeMigrated and ValidatorMigrated beside
+// the stake update of a migration. Empty until a network's staking contracts are upgraded: until
+// then nothing can migrate, and no stake update is looked at for a migration.
+var eventsHubAddress string
+
+// EventsHubAddressEnv sets the EventsHub of a local/devnet node, whose address differs per devnet.
+const EventsHubAddressEnv = "HEIMDALL_EVENTS_HUB_ADDRESS"
+
 // DefaultPolygonStakingAddress is the staking contract of a local/devnet node: the address
 // polygon-staking-prototype's deployment always gives it.
 const DefaultPolygonStakingAddress = "0x2825f62686974624Af583e23dDd7C7Fe8F1B12ff"
@@ -616,6 +624,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		purleyHeight = 58280000
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
+		eventsHubAddress = ""
 	case MumbaiChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -635,6 +644,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		purleyHeight = 0
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
+		eventsHubAddress = ""
 	case AmoyChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -654,6 +664,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		purleyHeight = 52108000
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
+		eventsHubAddress = ""
 	default:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -672,7 +683,8 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		karwarHeight = 1
 		purleyHeight = 1
 		nativeStakingHeight = localNativeStakingHeight()
-		polygonStakingAddress = localPolygonStakingAddress()
+		polygonStakingAddress = localAddress(PolygonStakingAddressEnv, DefaultPolygonStakingAddress)
+		eventsHubAddress = localAddress(EventsHubAddressEnv, "")
 	}
 }
 
@@ -687,14 +699,14 @@ func localNativeStakingHeight() int64 {
 	return max(height, 0)
 }
 
-// localPolygonStakingAddress reads PolygonStakingAddressEnv, and falls back to the prototype's
-// address when it is unset or not an address.
-func localPolygonStakingAddress() string {
-	if address := os.Getenv(PolygonStakingAddressEnv); common.IsHexAddress(address) {
+// localAddress reads a contract address from the environment, and returns fallback when it is
+// unset or not an address.
+func localAddress(env, fallback string) string {
+	if address := os.Getenv(env); common.IsHexAddress(address) {
 		return address
 	}
 
-	return DefaultPolygonStakingAddress
+	return fallback
 }
 
 // warnIfBorRPCInaccessible checks if the Bor RPC endpoint is accessible by making a simple call to get the latest block number.
@@ -1186,6 +1198,14 @@ func GetPolygonStakingAddress() string {
 
 func SetPolygonStakingAddress(address string) {
 	polygonStakingAddress = address
+}
+
+func GetEventsHubAddress() string {
+	return eventsHubAddress
+}
+
+func SetEventsHubAddress(address string) {
+	eventsHubAddress = address
 }
 
 func GetChainManagerAddressMigration(blockNum int64) (ChainManagerAddressMigration, bool) {

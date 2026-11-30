@@ -23,6 +23,7 @@ const (
 	Msg_StakeUpdate_FullMethodName              = "/heimdallv2.stake.Msg/StakeUpdate"
 	Msg_SignerUpdate_FullMethodName             = "/heimdallv2.stake.Msg/SignerUpdate"
 	Msg_ValidatorExit_FullMethodName            = "/heimdallv2.stake.Msg/ValidatorExit"
+	Msg_StakeMigration_FullMethodName           = "/heimdallv2.stake.Msg/StakeMigration"
 	Msg_PolygonValidatorRegister_FullMethodName = "/heimdallv2.stake.Msg/PolygonValidatorRegister"
 	Msg_PolygonStakeUpdate_FullMethodName       = "/heimdallv2.stake.Msg/PolygonStakeUpdate"
 	Msg_PolygonSignerUpdate_FullMethodName      = "/heimdallv2.stake.Msg/PolygonSignerUpdate"
@@ -41,6 +42,8 @@ type MsgClient interface {
 	SignerUpdate(ctx context.Context, in *MsgSignerUpdate, opts ...grpc.CallOption) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(ctx context.Context, in *MsgValidatorExit, opts ...grpc.CallOption) (*MsgValidatorExitResponse, error)
+	// StakeMigration defines a method for stake leaving Ethereum for Polygon.
+	StakeMigration(ctx context.Context, in *MsgStakeMigration, opts ...grpc.CallOption) (*MsgStakeMigrationResponse, error)
 	// PolygonValidatorRegister defines a method for a validator registering on
 	// the Polygon staking contract.
 	PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error)
@@ -99,6 +102,15 @@ func (c *msgClient) ValidatorExit(ctx context.Context, in *MsgValidatorExit, opt
 	return out, nil
 }
 
+func (c *msgClient) StakeMigration(ctx context.Context, in *MsgStakeMigration, opts ...grpc.CallOption) (*MsgStakeMigrationResponse, error) {
+	out := new(MsgStakeMigrationResponse)
+	err := c.cc.Invoke(ctx, Msg_StakeMigration_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error) {
 	out := new(MsgPolygonValidatorRegisterResponse)
 	err := c.cc.Invoke(ctx, Msg_PolygonValidatorRegister_FullMethodName, in, out, opts...)
@@ -147,6 +159,8 @@ type MsgServer interface {
 	SignerUpdate(context.Context, *MsgSignerUpdate) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(context.Context, *MsgValidatorExit) (*MsgValidatorExitResponse, error)
+	// StakeMigration defines a method for stake leaving Ethereum for Polygon.
+	StakeMigration(context.Context, *MsgStakeMigration) (*MsgStakeMigrationResponse, error)
 	// PolygonValidatorRegister defines a method for a validator registering on
 	// the Polygon staking contract.
 	PolygonValidatorRegister(context.Context, *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error)
@@ -177,6 +191,9 @@ func (UnimplementedMsgServer) SignerUpdate(context.Context, *MsgSignerUpdate) (*
 }
 func (UnimplementedMsgServer) ValidatorExit(context.Context, *MsgValidatorExit) (*MsgValidatorExitResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidatorExit not implemented")
+}
+func (UnimplementedMsgServer) StakeMigration(context.Context, *MsgStakeMigration) (*MsgStakeMigrationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StakeMigration not implemented")
 }
 func (UnimplementedMsgServer) PolygonValidatorRegister(context.Context, *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PolygonValidatorRegister not implemented")
@@ -275,6 +292,24 @@ func _Msg_ValidatorExit_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_StakeMigration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgStakeMigration)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).StakeMigration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_StakeMigration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).StakeMigration(ctx, req.(*MsgStakeMigration))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Msg_PolygonValidatorRegister_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgPolygonValidatorRegister)
 	if err := dec(in); err != nil {
@@ -369,6 +404,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidatorExit",
 			Handler:    _Msg_ValidatorExit_Handler,
+		},
+		{
+			MethodName: "StakeMigration",
+			Handler:    _Msg_StakeMigration_Handler,
 		},
 		{
 			MethodName: "PolygonValidatorRegister",

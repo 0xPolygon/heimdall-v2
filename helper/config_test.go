@@ -439,17 +439,23 @@ func TestLocalNativeStakingHeight(t *testing.T) {
 	}
 }
 
-func TestLocalPolygonStakingAddress(t *testing.T) {
-	require.Equal(t, DefaultPolygonStakingAddress, localPolygonStakingAddress(), "unset falls back to the prototype's address")
-
+func TestLocalAddress(t *testing.T) {
+	const env = "HEIMDALL_TEST_LOCAL_ADDRESS"
 	custom := "0x00000000000000000000000000000000000000Aa"
-	for value, want := range map[string]string{custom: custom, "": DefaultPolygonStakingAddress, "not-an-address": DefaultPolygonStakingAddress} {
-		t.Setenv(PolygonStakingAddressEnv, value)
-		require.Equal(t, want, localPolygonStakingAddress(), "value %q", value)
+
+	require.Equal(t, DefaultPolygonStakingAddress, localAddress(env, DefaultPolygonStakingAddress), "unset falls back")
+	for value, want := range map[string]string{custom: custom, "": "", "not-an-address": ""} {
+		t.Setenv(env, value)
+		require.Equal(t, want, localAddress(env, ""), "value %q", value)
 	}
 
-	original := GetPolygonStakingAddress()
-	t.Cleanup(func() { SetPolygonStakingAddress(original) })
+	originalStaking, originalHub := GetPolygonStakingAddress(), GetEventsHubAddress()
+	t.Cleanup(func() {
+		SetPolygonStakingAddress(originalStaking)
+		SetEventsHubAddress(originalHub)
+	})
 	SetPolygonStakingAddress(custom)
+	SetEventsHubAddress(DefaultPolygonStakingAddress)
 	require.Equal(t, custom, GetPolygonStakingAddress())
+	require.Equal(t, DefaultPolygonStakingAddress, GetEventsHubAddress())
 }

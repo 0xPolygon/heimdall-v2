@@ -129,7 +129,10 @@ func (msg MsgStakeUpdate) ValidateBasic() error {
 	if msg.NewAmount.IsNil() {
 		return errNilAmount()
 	}
-	if msg.NewAmount.IsZero() || msg.NewAmount.IsNegative() {
+	// Zero is a valid total from the native staking fork, when a validator's last Ethereum stake
+	// can leave it while it stays a validator on Polygon. Before the fork the message server and
+	// the side handler still refuse anything below one POL.
+	if msg.NewAmount.IsNegative() {
 		return ErrInvalidMsg.Wrapf("invalid amount %v", msg.NewAmount)
 	}
 
