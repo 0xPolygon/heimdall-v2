@@ -213,6 +213,108 @@ func (x *_GenesisState_8_list) IsValid() bool {
 	return x.list != nil
 }
 
+var _ protoreflect.List = (*_GenesisState_9_list)(nil)
+
+type _GenesisState_9_list struct {
+	list *[]*ValidatorStatusRecord
+}
+
+func (x *_GenesisState_9_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_GenesisState_9_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
+}
+
+func (x *_GenesisState_9_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*ValidatorStatusRecord)
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_GenesisState_9_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*ValidatorStatusRecord)
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_GenesisState_9_list) AppendMutable() protoreflect.Value {
+	v := new(ValidatorStatusRecord)
+	*x.list = append(*x.list, v)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_9_list) Truncate(n int) {
+	for i := n; i < len(*x.list); i++ {
+		(*x.list)[i] = nil
+	}
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_GenesisState_9_list) NewElement() protoreflect.Value {
+	v := new(ValidatorStatusRecord)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_9_list) IsValid() bool {
+	return x.list != nil
+}
+
+var _ protoreflect.List = (*_GenesisState_10_list)(nil)
+
+type _GenesisState_10_list struct {
+	list *[]*ParticipationReport
+}
+
+func (x *_GenesisState_10_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_GenesisState_10_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
+}
+
+func (x *_GenesisState_10_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*ParticipationReport)
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_GenesisState_10_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*ParticipationReport)
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_GenesisState_10_list) AppendMutable() protoreflect.Value {
+	v := new(ParticipationReport)
+	*x.list = append(*x.list, v)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_10_list) Truncate(n int) {
+	for i := n; i < len(*x.list); i++ {
+		(*x.list)[i] = nil
+	}
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_GenesisState_10_list) NewElement() protoreflect.Value {
+	v := new(ParticipationReport)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_10_list) IsValid() bool {
+	return x.list != nil
+}
+
 var (
 	md_GenesisState                                 protoreflect.MessageDescriptor
 	fd_GenesisState_validators                      protoreflect.FieldDescriptor
@@ -223,6 +325,10 @@ var (
 	fd_GenesisState_penultimate_block_validator_set protoreflect.FieldDescriptor
 	fd_GenesisState_validator_signers               protoreflect.FieldDescriptor
 	fd_GenesisState_validator_stakes                protoreflect.FieldDescriptor
+	fd_GenesisState_validator_status_records        protoreflect.FieldDescriptor
+	fd_GenesisState_participation_reports           protoreflect.FieldDescriptor
+	fd_GenesisState_participation_period            protoreflect.FieldDescriptor
+	fd_GenesisState_native_staking_params           protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -236,6 +342,10 @@ func init() {
 	fd_GenesisState_penultimate_block_validator_set = md_GenesisState.Fields().ByName("penultimate_block_validator_set")
 	fd_GenesisState_validator_signers = md_GenesisState.Fields().ByName("validator_signers")
 	fd_GenesisState_validator_stakes = md_GenesisState.Fields().ByName("validator_stakes")
+	fd_GenesisState_validator_status_records = md_GenesisState.Fields().ByName("validator_status_records")
+	fd_GenesisState_participation_reports = md_GenesisState.Fields().ByName("participation_reports")
+	fd_GenesisState_participation_period = md_GenesisState.Fields().ByName("participation_period")
+	fd_GenesisState_native_staking_params = md_GenesisState.Fields().ByName("native_staking_params")
 }
 
 var _ protoreflect.Message = (*fastReflection_GenesisState)(nil)
@@ -351,6 +461,30 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
+	if len(x.ValidatorStatusRecords) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_9_list{list: &x.ValidatorStatusRecords})
+		if !f(fd_GenesisState_validator_status_records, value) {
+			return
+		}
+	}
+	if len(x.ParticipationReports) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_10_list{list: &x.ParticipationReports})
+		if !f(fd_GenesisState_participation_reports, value) {
+			return
+		}
+	}
+	if x.ParticipationPeriod != nil {
+		value := protoreflect.ValueOfMessage(x.ParticipationPeriod.ProtoReflect())
+		if !f(fd_GenesisState_participation_period, value) {
+			return
+		}
+	}
+	if x.NativeStakingParams != nil {
+		value := protoreflect.ValueOfMessage(x.NativeStakingParams.ProtoReflect())
+		if !f(fd_GenesisState_native_staking_params, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -382,6 +516,14 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.ValidatorSigners) != 0
 	case "heimdallv2.stake.GenesisState.validator_stakes":
 		return len(x.ValidatorStakes) != 0
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		return len(x.ValidatorStatusRecords) != 0
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		return len(x.ParticipationReports) != 0
+	case "heimdallv2.stake.GenesisState.participation_period":
+		return x.ParticipationPeriod != nil
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		return x.NativeStakingParams != nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -414,6 +556,14 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.ValidatorSigners = nil
 	case "heimdallv2.stake.GenesisState.validator_stakes":
 		x.ValidatorStakes = nil
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		x.ValidatorStatusRecords = nil
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		x.ParticipationReports = nil
+	case "heimdallv2.stake.GenesisState.participation_period":
+		x.ParticipationPeriod = nil
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		x.NativeStakingParams = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -466,6 +616,24 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_8_list{list: &x.ValidatorStakes}
 		return protoreflect.ValueOfList(listValue)
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		if len(x.ValidatorStatusRecords) == 0 {
+			return protoreflect.ValueOfList(&_GenesisState_9_list{})
+		}
+		listValue := &_GenesisState_9_list{list: &x.ValidatorStatusRecords}
+		return protoreflect.ValueOfList(listValue)
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		if len(x.ParticipationReports) == 0 {
+			return protoreflect.ValueOfList(&_GenesisState_10_list{})
+		}
+		listValue := &_GenesisState_10_list{list: &x.ParticipationReports}
+		return protoreflect.ValueOfList(listValue)
+	case "heimdallv2.stake.GenesisState.participation_period":
+		value := x.ParticipationPeriod
+		return protoreflect.ValueOfMessage(value.ProtoReflect())
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		value := x.NativeStakingParams
+		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -510,6 +678,18 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_8_list)
 		x.ValidatorStakes = *clv.list
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		lv := value.List()
+		clv := lv.(*_GenesisState_9_list)
+		x.ValidatorStatusRecords = *clv.list
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		lv := value.List()
+		clv := lv.(*_GenesisState_10_list)
+		x.ParticipationReports = *clv.list
+	case "heimdallv2.stake.GenesisState.participation_period":
+		x.ParticipationPeriod = value.Message().Interface().(*ParticipationPeriod)
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		x.NativeStakingParams = value.Message().Interface().(*Params)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -574,6 +754,28 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_8_list{list: &x.ValidatorStakes}
 		return protoreflect.ValueOfList(value)
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		if x.ValidatorStatusRecords == nil {
+			x.ValidatorStatusRecords = []*ValidatorStatusRecord{}
+		}
+		value := &_GenesisState_9_list{list: &x.ValidatorStatusRecords}
+		return protoreflect.ValueOfList(value)
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		if x.ParticipationReports == nil {
+			x.ParticipationReports = []*ParticipationReport{}
+		}
+		value := &_GenesisState_10_list{list: &x.ParticipationReports}
+		return protoreflect.ValueOfList(value)
+	case "heimdallv2.stake.GenesisState.participation_period":
+		if x.ParticipationPeriod == nil {
+			x.ParticipationPeriod = new(ParticipationPeriod)
+		}
+		return protoreflect.ValueOfMessage(x.ParticipationPeriod.ProtoReflect())
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		if x.NativeStakingParams == nil {
+			x.NativeStakingParams = new(Params)
+		}
+		return protoreflect.ValueOfMessage(x.NativeStakingParams.ProtoReflect())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -611,6 +813,18 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "heimdallv2.stake.GenesisState.validator_stakes":
 		list := []*ValidatorStake{}
 		return protoreflect.ValueOfList(&_GenesisState_8_list{list: &list})
+	case "heimdallv2.stake.GenesisState.validator_status_records":
+		list := []*ValidatorStatusRecord{}
+		return protoreflect.ValueOfList(&_GenesisState_9_list{list: &list})
+	case "heimdallv2.stake.GenesisState.participation_reports":
+		list := []*ParticipationReport{}
+		return protoreflect.ValueOfList(&_GenesisState_10_list{list: &list})
+	case "heimdallv2.stake.GenesisState.participation_period":
+		m := new(ParticipationPeriod)
+		return protoreflect.ValueOfMessage(m.ProtoReflect())
+	case "heimdallv2.stake.GenesisState.native_staking_params":
+		m := new(Params)
+		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: heimdallv2.stake.GenesisState"))
@@ -720,6 +934,26 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				n += 1 + l + runtime.Sov(uint64(l))
 			}
 		}
+		if len(x.ValidatorStatusRecords) > 0 {
+			for _, e := range x.ValidatorStatusRecords {
+				l = options.Size(e)
+				n += 1 + l + runtime.Sov(uint64(l))
+			}
+		}
+		if len(x.ParticipationReports) > 0 {
+			for _, e := range x.ParticipationReports {
+				l = options.Size(e)
+				n += 1 + l + runtime.Sov(uint64(l))
+			}
+		}
+		if x.ParticipationPeriod != nil {
+			l = options.Size(x.ParticipationPeriod)
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		if x.NativeStakingParams != nil {
+			l = options.Size(x.NativeStakingParams)
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -748,6 +982,66 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if x.NativeStakingParams != nil {
+			encoded, err := options.Marshal(x.NativeStakingParams)
+			if err != nil {
+				return protoiface.MarshalOutput{
+					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+					Buf:               input.Buf,
+				}, err
+			}
+			i -= len(encoded)
+			copy(dAtA[i:], encoded)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+			i--
+			dAtA[i] = 0x62
+		}
+		if x.ParticipationPeriod != nil {
+			encoded, err := options.Marshal(x.ParticipationPeriod)
+			if err != nil {
+				return protoiface.MarshalOutput{
+					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+					Buf:               input.Buf,
+				}, err
+			}
+			i -= len(encoded)
+			copy(dAtA[i:], encoded)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+			i--
+			dAtA[i] = 0x5a
+		}
+		if len(x.ParticipationReports) > 0 {
+			for iNdEx := len(x.ParticipationReports) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.ParticipationReports[iNdEx])
+				if err != nil {
+					return protoiface.MarshalOutput{
+						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+						Buf:               input.Buf,
+					}, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+				i--
+				dAtA[i] = 0x52
+			}
+		}
+		if len(x.ValidatorStatusRecords) > 0 {
+			for iNdEx := len(x.ValidatorStatusRecords) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.ValidatorStatusRecords[iNdEx])
+				if err != nil {
+					return protoiface.MarshalOutput{
+						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+						Buf:               input.Buf,
+					}, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+				i--
+				dAtA[i] = 0x4a
+			}
 		}
 		if len(x.ValidatorStakes) > 0 {
 			for iNdEx := len(x.ValidatorStakes) - 1; iNdEx >= 0; iNdEx-- {
@@ -1186,6 +1480,146 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				}
 				x.ValidatorStakes = append(x.ValidatorStakes, &ValidatorStake{})
 				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ValidatorStakes[len(x.ValidatorStakes)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
+			case 9:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ValidatorStatusRecords", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.ValidatorStatusRecords = append(x.ValidatorStatusRecords, &ValidatorStatusRecord{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ValidatorStatusRecords[len(x.ValidatorStatusRecords)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
+			case 10:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ParticipationReports", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.ParticipationReports = append(x.ParticipationReports, &ParticipationReport{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ParticipationReports[len(x.ParticipationReports)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
+			case 11:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ParticipationPeriod", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if x.ParticipationPeriod == nil {
+					x.ParticipationPeriod = &ParticipationPeriod{}
+				}
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ParticipationPeriod); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
+			case 12:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field NativeStakingParams", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if x.NativeStakingParams == nil {
+					x.NativeStakingParams = &Params{}
+				}
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.NativeStakingParams); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
@@ -1730,6 +2164,15 @@ type GenesisState struct {
 	// Stake records of Polygon-native staking, in validator ID order. Empty
 	// before its fork.
 	ValidatorStakes []*ValidatorStake `protobuf:"bytes,8,rep,name=validator_stakes,json=validatorStakes,proto3" json:"validator_stakes,omitempty"`
+	// Every validator status record, in ID order.
+	ValidatorStatusRecords []*ValidatorStatusRecord `protobuf:"bytes,9,rep,name=validator_status_records,json=validatorStatusRecords,proto3" json:"validator_status_records,omitempty"`
+	// Every participation report, in ID order.
+	ParticipationReports []*ParticipationReport `protobuf:"bytes,10,rep,name=participation_reports,json=participationReports,proto3" json:"participation_reports,omitempty"`
+	// The open participation period. Unset when no milestone has been counted
+	// since the last report.
+	ParticipationPeriod *ParticipationPeriod `protobuf:"bytes,11,opt,name=participation_period,json=participationPeriod,proto3" json:"participation_period,omitempty"`
+	// Parameters of Polygon-native staking. Unset means the defaults.
+	NativeStakingParams *Params `protobuf:"bytes,12,opt,name=native_staking_params,json=nativeStakingParams,proto3" json:"native_staking_params,omitempty"`
 }
 
 func (x *GenesisState) Reset() {
@@ -1808,6 +2251,34 @@ func (x *GenesisState) GetValidatorStakes() []*ValidatorStake {
 	return nil
 }
 
+func (x *GenesisState) GetValidatorStatusRecords() []*ValidatorStatusRecord {
+	if x != nil {
+		return x.ValidatorStatusRecords
+	}
+	return nil
+}
+
+func (x *GenesisState) GetParticipationReports() []*ParticipationReport {
+	if x != nil {
+		return x.ParticipationReports
+	}
+	return nil
+}
+
+func (x *GenesisState) GetParticipationPeriod() *ParticipationPeriod {
+	if x != nil {
+		return x.ParticipationPeriod
+	}
+	return nil
+}
+
+func (x *GenesisState) GetNativeStakingParams() *Params {
+	if x != nil {
+		return x.NativeStakingParams
+	}
+	return nil
+}
+
 // ValidatorSigner maps a validator ID to its current signer address.
 type ValidatorSigner struct {
 	state         protoimpl.MessageState
@@ -1865,9 +2336,11 @@ var file_heimdallv2_stake_genesis_proto_rawDesc = []byte{
 	0x73, 0x74, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x5f, 0x74, 0x78, 0x73, 0x2e, 0x70, 0x72, 0x6f,
 	0x74, 0x6f, 0x1a, 0x25, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2f, 0x73,
 	0x74, 0x61, 0x6b, 0x65, 0x2f, 0x6e, 0x61, 0x74, 0x69, 0x76, 0x65, 0x5f, 0x73, 0x74, 0x61, 0x6b,
-	0x69, 0x6e, 0x67, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x20, 0x68, 0x65, 0x69, 0x6d, 0x64,
+	0x69, 0x6e, 0x67, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x1e, 0x68, 0x65, 0x69, 0x6d, 0x64,
+	0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2f, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2f, 0x72, 0x65, 0x63, 0x6f,
+	0x72, 0x64, 0x73, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x20, 0x68, 0x65, 0x69, 0x6d, 0x64,
 	0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2f, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2f, 0x76, 0x61, 0x6c, 0x69,
-	0x64, 0x61, 0x74, 0x6f, 0x72, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xc1, 0x05, 0x0a, 0x0c,
+	0x64, 0x61, 0x74, 0x6f, 0x72, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xb4, 0x08, 0x0a, 0x0c,
 	0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x46, 0x0a, 0x0a,
 	0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x73, 0x18, 0x01, 0x20, 0x03, 0x28, 0x0b,
 	0x32, 0x1b, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74,
@@ -1911,24 +2384,47 @@ var file_heimdallv2_stake_genesis_proto_rawDesc = []byte{
 	0x18, 0x08, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x20, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c,
 	0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2e, 0x56, 0x61, 0x6c, 0x69, 0x64, 0x61,
 	0x74, 0x6f, 0x72, 0x53, 0x74, 0x61, 0x6b, 0x65, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0f,
-	0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53, 0x74, 0x61, 0x6b, 0x65, 0x73, 0x22,
-	0x40, 0x0a, 0x0f, 0x56, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53, 0x69, 0x67, 0x6e,
-	0x65, 0x72, 0x12, 0x15, 0x0a, 0x06, 0x76, 0x61, 0x6c, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01,
-	0x28, 0x04, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x49, 0x64, 0x12, 0x16, 0x0a, 0x06, 0x73, 0x69, 0x67,
-	0x6e, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x73, 0x69, 0x67, 0x6e, 0x65,
-	0x72, 0x42, 0xbc, 0x01, 0x0a, 0x14, 0x63, 0x6f, 0x6d, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61,
-	0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65,
-	0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x35, 0x67, 0x69, 0x74, 0x68,
-	0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x30, 0x78, 0x50, 0x6f, 0x6c, 0x79, 0x67, 0x6f, 0x6e,
-	0x2f, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x2d, 0x76, 0x32, 0x2f, 0x61, 0x70, 0x69,
-	0x2f, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2f, 0x73, 0x74, 0x61, 0x6b,
-	0x65, 0xa2, 0x02, 0x03, 0x48, 0x53, 0x58, 0xaa, 0x02, 0x10, 0x48, 0x65, 0x69, 0x6d, 0x64, 0x61,
-	0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x53, 0x74, 0x61, 0x6b, 0x65, 0xca, 0x02, 0x10, 0x48, 0x65, 0x69,
-	0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x5c, 0x53, 0x74, 0x61, 0x6b, 0x65, 0xe2, 0x02, 0x1c,
+	0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53, 0x74, 0x61, 0x6b, 0x65, 0x73, 0x12,
+	0x67, 0x0a, 0x18, 0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x5f, 0x73, 0x74, 0x61,
+	0x74, 0x75, 0x73, 0x5f, 0x72, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x73, 0x18, 0x09, 0x20, 0x03, 0x28,
+	0x0b, 0x32, 0x27, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73,
+	0x74, 0x61, 0x6b, 0x65, 0x2e, 0x56, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53, 0x74,
+	0x61, 0x74, 0x75, 0x73, 0x52, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00,
+	0x52, 0x16, 0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53, 0x74, 0x61, 0x74, 0x75,
+	0x73, 0x52, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x73, 0x12, 0x60, 0x0a, 0x15, 0x70, 0x61, 0x72, 0x74,
+	0x69, 0x63, 0x69, 0x70, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x72, 0x65, 0x70, 0x6f, 0x72, 0x74,
+	0x73, 0x18, 0x0a, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x25, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61,
+	0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2e, 0x50, 0x61, 0x72, 0x74, 0x69,
+	0x63, 0x69, 0x70, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x72, 0x74, 0x42, 0x04,
+	0xc8, 0xde, 0x1f, 0x00, 0x52, 0x14, 0x70, 0x61, 0x72, 0x74, 0x69, 0x63, 0x69, 0x70, 0x61, 0x74,
+	0x69, 0x6f, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x72, 0x74, 0x73, 0x12, 0x58, 0x0a, 0x14, 0x70, 0x61,
+	0x72, 0x74, 0x69, 0x63, 0x69, 0x70, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x70, 0x65, 0x72, 0x69,
+	0x6f, 0x64, 0x18, 0x0b, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x25, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64,
+	0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2e, 0x50, 0x61, 0x72, 0x74,
+	0x69, 0x63, 0x69, 0x70, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x50, 0x65, 0x72, 0x69, 0x6f, 0x64, 0x52,
+	0x13, 0x70, 0x61, 0x72, 0x74, 0x69, 0x63, 0x69, 0x70, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x50, 0x65,
+	0x72, 0x69, 0x6f, 0x64, 0x12, 0x4c, 0x0a, 0x15, 0x6e, 0x61, 0x74, 0x69, 0x76, 0x65, 0x5f, 0x73,
+	0x74, 0x61, 0x6b, 0x69, 0x6e, 0x67, 0x5f, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x18, 0x0c, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32,
+	0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x52, 0x13, 0x6e,
+	0x61, 0x74, 0x69, 0x76, 0x65, 0x53, 0x74, 0x61, 0x6b, 0x69, 0x6e, 0x67, 0x50, 0x61, 0x72, 0x61,
+	0x6d, 0x73, 0x22, 0x40, 0x0a, 0x0f, 0x56, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x53,
+	0x69, 0x67, 0x6e, 0x65, 0x72, 0x12, 0x15, 0x0a, 0x06, 0x76, 0x61, 0x6c, 0x5f, 0x69, 0x64, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x04, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x49, 0x64, 0x12, 0x16, 0x0a, 0x06,
+	0x73, 0x69, 0x67, 0x6e, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x73, 0x69,
+	0x67, 0x6e, 0x65, 0x72, 0x42, 0xbc, 0x01, 0x0a, 0x14, 0x63, 0x6f, 0x6d, 0x2e, 0x68, 0x65, 0x69,
+	0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x42, 0x0c, 0x47,
+	0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x35, 0x67,
+	0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x30, 0x78, 0x50, 0x6f, 0x6c, 0x79,
+	0x67, 0x6f, 0x6e, 0x2f, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x2d, 0x76, 0x32, 0x2f,
+	0x61, 0x70, 0x69, 0x2f, 0x68, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2f, 0x73,
+	0x74, 0x61, 0x6b, 0x65, 0xa2, 0x02, 0x03, 0x48, 0x53, 0x58, 0xaa, 0x02, 0x10, 0x48, 0x65, 0x69,
+	0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x2e, 0x53, 0x74, 0x61, 0x6b, 0x65, 0xca, 0x02, 0x10,
 	0x48, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x5c, 0x53, 0x74, 0x61, 0x6b, 0x65,
-	0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x11, 0x48,
-	0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x3a, 0x3a, 0x53, 0x74, 0x61, 0x6b, 0x65,
-	0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0xe2, 0x02, 0x1c, 0x48, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x5c, 0x53, 0x74,
+	0x61, 0x6b, 0x65, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea,
+	0x02, 0x11, 0x48, 0x65, 0x69, 0x6d, 0x64, 0x61, 0x6c, 0x6c, 0x76, 0x32, 0x3a, 0x3a, 0x53, 0x74,
+	0x61, 0x6b, 0x65, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -1945,26 +2441,34 @@ func file_heimdallv2_stake_genesis_proto_rawDescGZIP() []byte {
 
 var file_heimdallv2_stake_genesis_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_heimdallv2_stake_genesis_proto_goTypes = []interface{}{
-	(*GenesisState)(nil),    // 0: heimdallv2.stake.GenesisState
-	(*ValidatorSigner)(nil), // 1: heimdallv2.stake.ValidatorSigner
-	(*Validator)(nil),       // 2: heimdallv2.stake.Validator
-	(*ValidatorSet)(nil),    // 3: heimdallv2.stake.ValidatorSet
-	(*LastBlockTxs)(nil),    // 4: heimdallv2.stake.LastBlockTxs
-	(*ValidatorStake)(nil),  // 5: heimdallv2.stake.ValidatorStake
+	(*GenesisState)(nil),          // 0: heimdallv2.stake.GenesisState
+	(*ValidatorSigner)(nil),       // 1: heimdallv2.stake.ValidatorSigner
+	(*Validator)(nil),             // 2: heimdallv2.stake.Validator
+	(*ValidatorSet)(nil),          // 3: heimdallv2.stake.ValidatorSet
+	(*LastBlockTxs)(nil),          // 4: heimdallv2.stake.LastBlockTxs
+	(*ValidatorStake)(nil),        // 5: heimdallv2.stake.ValidatorStake
+	(*ValidatorStatusRecord)(nil), // 6: heimdallv2.stake.ValidatorStatusRecord
+	(*ParticipationReport)(nil),   // 7: heimdallv2.stake.ParticipationReport
+	(*ParticipationPeriod)(nil),   // 8: heimdallv2.stake.ParticipationPeriod
+	(*Params)(nil),                // 9: heimdallv2.stake.Params
 }
 var file_heimdallv2_stake_genesis_proto_depIdxs = []int32{
-	2, // 0: heimdallv2.stake.GenesisState.validators:type_name -> heimdallv2.stake.Validator
-	3, // 1: heimdallv2.stake.GenesisState.current_validator_set:type_name -> heimdallv2.stake.ValidatorSet
-	3, // 2: heimdallv2.stake.GenesisState.previous_block_validator_set:type_name -> heimdallv2.stake.ValidatorSet
-	4, // 3: heimdallv2.stake.GenesisState.last_block_txs:type_name -> heimdallv2.stake.LastBlockTxs
-	3, // 4: heimdallv2.stake.GenesisState.penultimate_block_validator_set:type_name -> heimdallv2.stake.ValidatorSet
-	1, // 5: heimdallv2.stake.GenesisState.validator_signers:type_name -> heimdallv2.stake.ValidatorSigner
-	5, // 6: heimdallv2.stake.GenesisState.validator_stakes:type_name -> heimdallv2.stake.ValidatorStake
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	2,  // 0: heimdallv2.stake.GenesisState.validators:type_name -> heimdallv2.stake.Validator
+	3,  // 1: heimdallv2.stake.GenesisState.current_validator_set:type_name -> heimdallv2.stake.ValidatorSet
+	3,  // 2: heimdallv2.stake.GenesisState.previous_block_validator_set:type_name -> heimdallv2.stake.ValidatorSet
+	4,  // 3: heimdallv2.stake.GenesisState.last_block_txs:type_name -> heimdallv2.stake.LastBlockTxs
+	3,  // 4: heimdallv2.stake.GenesisState.penultimate_block_validator_set:type_name -> heimdallv2.stake.ValidatorSet
+	1,  // 5: heimdallv2.stake.GenesisState.validator_signers:type_name -> heimdallv2.stake.ValidatorSigner
+	5,  // 6: heimdallv2.stake.GenesisState.validator_stakes:type_name -> heimdallv2.stake.ValidatorStake
+	6,  // 7: heimdallv2.stake.GenesisState.validator_status_records:type_name -> heimdallv2.stake.ValidatorStatusRecord
+	7,  // 8: heimdallv2.stake.GenesisState.participation_reports:type_name -> heimdallv2.stake.ParticipationReport
+	8,  // 9: heimdallv2.stake.GenesisState.participation_period:type_name -> heimdallv2.stake.ParticipationPeriod
+	9,  // 10: heimdallv2.stake.GenesisState.native_staking_params:type_name -> heimdallv2.stake.Params
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_heimdallv2_stake_genesis_proto_init() }
@@ -1974,6 +2478,7 @@ func file_heimdallv2_stake_genesis_proto_init() {
 	}
 	file_heimdallv2_stake_last_block_txs_proto_init()
 	file_heimdallv2_stake_native_staking_proto_init()
+	file_heimdallv2_stake_records_proto_init()
 	file_heimdallv2_stake_validator_proto_init()
 	if !protoimpl.UnsafeEnabled {
 		file_heimdallv2_stake_genesis_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {

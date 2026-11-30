@@ -68,7 +68,9 @@ func newGenesisTestKeeper(t *testing.T, storeService corestore.KVStoreService, k
 
 	cmk := cmKeeper.NewKeeper(encCfg.Codec, storeService, authtypes.NewModuleAddress(govtypes.ModuleName).String())
 	keeper := stakeKeeper.NewKeeper(encCfg.Codec, storeService, testUtil.NewMockBankKeeper(ctrl), cmk, addrCodec.NewHexCodec(), &mocks.IContractCaller{})
-	keeper.SetCheckpointKeeper(testUtil.NewMockCheckpointKeeper(ctrl))
+	checkpointKeeper := testUtil.NewMockCheckpointKeeper(ctrl)
+	checkpointKeeper.EXPECT().GetAckCount(gomock.Any()).AnyTimes().Return(uint64(1), nil)
+	keeper.SetCheckpointKeeper(checkpointKeeper)
 	return ctx, keeper
 }
 

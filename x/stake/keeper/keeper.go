@@ -33,7 +33,11 @@ type Keeper struct {
 	sequences    collections.Map[string, bool]
 	lastBlockTxs collections.Item[types.LastBlockTxs]
 
-	validatorStakes collections.Map[uint64, types.ValidatorStake]
+	validatorStakes        collections.Map[uint64, types.ValidatorStake]
+	validatorStatusRecords collections.Map[uint64, types.ValidatorStatusRecord]
+	participationReports   collections.Map[uint64, types.ParticipationReport]
+	participationPeriod    collections.Item[types.ParticipationPeriod]
+	nativeStakingParams    collections.Item[types.Params]
 
 	setupComplete bool
 }
@@ -63,7 +67,11 @@ func NewKeeper(
 		signer:       collections.NewMap(sb, types.SignerKey, "signer", collections.Uint64Key, collections.StringValue),
 		lastBlockTxs: collections.NewItem(sb, types.LastBlockTxsKey, "last_block_txs", codec.CollValue[types.LastBlockTxs](cdc)),
 
-		validatorStakes: collections.NewMap(sb, types.ValidatorStakeKey, "validator_stake", collections.Uint64Key, codec.CollValue[types.ValidatorStake](cdc)),
+		validatorStakes:        collections.NewMap(sb, types.ValidatorStakeKey, "validator_stake", collections.Uint64Key, codec.CollValue[types.ValidatorStake](cdc)),
+		validatorStatusRecords: collections.NewMap(sb, types.ValidatorStatusRecordKey, "validator_status_record", collections.Uint64Key, codec.CollValue[types.ValidatorStatusRecord](cdc)),
+		participationReports:   collections.NewMap(sb, types.ParticipationReportKey, "participation_report", collections.Uint64Key, codec.CollValue[types.ParticipationReport](cdc)),
+		participationPeriod:    collections.NewItem(sb, types.ParticipationPeriodKey, "participation_period", codec.CollValue[types.ParticipationPeriod](cdc)),
+		nativeStakingParams:    collections.NewItem(sb, types.NativeStakingParamsKey, "native_staking_params", codec.CollValue[types.Params](cdc)),
 
 		setupComplete: false,
 	}

@@ -2,11 +2,14 @@ package keeper
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cosmos/cosmos-sdk/telemetry"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
@@ -14,5 +17,24 @@ import (
 func (k *Keeper) EndBlocker(ctx context.Context) ([]abci.ValidatorUpdate, error) {
 	k.PanicIfSetupIsIncomplete()
 	defer telemetry.ModuleMeasureSince(types.ModuleName, time.Now(), telemetry.MetricKeyEndBlocker)
-	return k.ApplyAndReturnValidatorSetUpdates(ctx)
+
+	if !helper.IsNativeStaking(sdk.UnwrapSDKContext(ctx).BlockHeight()) {
+		return k.ApplyAndReturnValidatorSetUpdates(ctx)
+	}
+
+	return k.updateValidatorSetAndRecordStatus(ctx)
+}
+
+// updateValidatorSetAndRecordStatus applies the validator set updates and records which validators
+// entered or left the set in a validator status record. An error fails the block: skipping a
+// record would leave the staking contract with a wrong set for good.
+func (k *Keeper) updateValidatorSetAndRecordStatus(ctx context.Context) ([]abci.ValidatorUpdate, error) {
+	before, errBefore := k.GetValidatorSet(ctx)
+	updates, errUpdate := k.ApplyAndReturnValidatorSetUpdates(ctx)
+	after, errAfter := k.GetValidatorSet(ctx)
+	if err := errors.Join(errBefore, errUpdate, errAfter); err != nil {
+		return nil, err
+	}
+
+	return updates, k.recordValidatorStatus(ctx, before, after)
 }

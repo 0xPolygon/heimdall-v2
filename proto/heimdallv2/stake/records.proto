@@ -85,3 +85,26 @@ message ParticipationReport {
   repeated Participation validators = 6
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }
+
+// ValidatorVotes counts the milestones a validator voted for in the open
+// participation period.
+message ValidatorVotes {
+  // The validator's ID.
+  uint64 val_id = 1 [ (amino.dont_omitempty) = true ];
+  // How many of the period's milestones the validator voted for.
+  uint64 milestones_voted = 2 [ (amino.dont_omitempty) = true ];
+}
+
+// ParticipationPeriod is the open period that the next participation report
+// will cover.
+message ParticipationPeriod {
+  // First Bor block covered by the period's milestones.
+  uint64 start_block = 1 [ (amino.dont_omitempty) = true ];
+  // Last Bor block covered by the period's milestones.
+  uint64 end_block = 2 [ (amino.dont_omitempty) = true ];
+  // Number of milestones in the period so far.
+  uint64 milestones = 3 [ (amino.dont_omitempty) = true ];
+  // Votes per validator, in validator ID order.
+  repeated ValidatorVotes votes = 4
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}

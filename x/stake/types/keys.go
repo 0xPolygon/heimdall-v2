@@ -28,6 +28,10 @@ var (
 	PreviousBlockValidatorSetKey    = []byte{0x27} // key to store the previous block's validator set
 	PenultimateBlockValidatorSetKey = []byte{0x28} // key to store the validator set from 2 blocks ago
 	ValidatorStakeKey               = []byte{0x29} // prefix for each validator's stake record, by validator ID
+	ValidatorStatusRecordKey        = []byte{0x2A} // prefix for each validator status record, by ID
+	ParticipationReportKey          = []byte{0x2B} // prefix for each participation report, by ID
+	ParticipationPeriodKey          = []byte{0x2C} // key to store the open participation period
+	NativeStakingParamsKey          = []byte{0x2D} // key to store the parameters of Polygon-native staking
 )
 
 type PubKey [65]byte

@@ -40,3 +40,11 @@ message ValidatorStake {
     (amino.dont_omitempty) = true
   ];
 }
+
+// Params holds the parameters of Polygon-native staking.
+message Params {
+  option (gogoproto.equal) = true;
+  // A participation report is created once the milestones of the open period
+  // cover at least this many Bor blocks.
+  uint64 participation_report_blocks = 1 [ (amino.dont_omitempty) = true ];
+}

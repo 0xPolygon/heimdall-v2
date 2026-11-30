@@ -49,13 +49,7 @@ func (k *Keeper) SetValidatorStake(ctx context.Context, stake types.ValidatorSta
 
 // GetValidatorStakes returns every stored stake record in validator ID order.
 func (k *Keeper) GetValidatorStakes(ctx context.Context) ([]types.ValidatorStake, error) {
-	var stakes []types.ValidatorStake
-	err := k.validatorStakes.Walk(ctx, nil, func(_ uint64, stake types.ValidatorStake) (bool, error) {
-		stakes = append(stakes, stake)
-		return false, nil
-	})
-
-	return stakes, err
+	return allRecords(ctx, k.validatorStakes)
 }
 
 // setEthereumStake records the validator's stake in Ethereum's ledger and returns the voting power

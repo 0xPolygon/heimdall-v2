@@ -862,7 +862,7 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 			}
 		}
 
-		if err := app.checkAndAddFutureSpan(addMilestoneCtx, majorityMilestone, lastSpan, supportingValidatorIDs); err != nil {
+		if err := app.afterMilestone(addMilestoneCtx, majorityMilestone, lastSpan, supportingValidatorIDs); err != nil {
 			return nil, err
 		}
 		msCache.Write()
@@ -1007,6 +1007,29 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 	}
 
 	return app.ModuleManager.PreBlock(ctx)
+}
+
+// afterMilestone runs what follows from an added milestone: its votes count towards the
+// participation report, and a future span is added when one is due.
+func (app *HeimdallApp) afterMilestone(ctx sdk.Context, milestone *milestoneTypes.MilestoneProposition, lastSpan borTypes.Span, supporters map[uint64]struct{}) error {
+	if err := app.recordMilestoneVotes(ctx, milestone, supporters); err != nil {
+		return err
+	}
+
+	return app.checkAndAddFutureSpan(ctx, milestone, lastSpan, supporters)
+}
+
+// recordMilestoneVotes counts an added milestone and its supporters towards the participation
+// report that Bor delivers to the Polygon distributor. It does nothing before the native staking
+// fork.
+func (app *HeimdallApp) recordMilestoneVotes(ctx sdk.Context, milestone *milestoneTypes.MilestoneProposition, supporters map[uint64]struct{}) error {
+	if !helper.IsNativeStaking(ctx.BlockHeight()) {
+		return nil
+	}
+
+	endBlock := milestone.StartBlockNumber + uint64(len(milestone.BlockHashes)-1)
+
+	return app.StakeKeeper.RecordMilestoneVotes(ctx, milestone.StartBlockNumber, endBlock, supporters)
 }
 
 func (app *HeimdallApp) updateBlockProducerStatus(ctx sdk.Context, supportingProducerIDs map[uint64]struct{}) error {

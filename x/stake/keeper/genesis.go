@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"cosmossdk.io/collections"
 	abci "github.com/cometbft/cometbft/abci/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -55,7 +56,7 @@ func (k Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) []abc
 
 	k.importValidatorStore(ctx, data)
 
-	k.importValidatorStakes(ctx, data.ValidatorStakes)
+	k.importNativeStaking(ctx, data)
 
 	for _, sequence := range data.StakingSequences {
 		err := k.SetStakingSequence(ctx, sequence)
@@ -154,21 +155,57 @@ func (k Keeper) importValidatorStore(ctx context.Context, data *types.GenesisSta
 	}
 }
 
-func (k Keeper) importValidatorStakes(ctx context.Context, stakes []types.ValidatorStake) {
-	for _, stake := range stakes {
-		if err := k.SetValidatorStake(ctx, stake); err != nil {
-			panic(fmt.Errorf("error setting a validator stake while initializing stake genesis: %w", err))
-		}
+// importNativeStaking restores the state of Polygon-native staking: the stake records, both
+// record lists, the open participation period and the parameters.
+func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisState) {
+	var errs []error
+	for _, stake := range data.ValidatorStakes {
+		errs = append(errs, k.SetValidatorStake(ctx, stake))
+	}
+	for _, record := range data.ValidatorStatusRecords {
+		errs = append(errs, k.validatorStatusRecords.Set(ctx, record.Id, record))
+	}
+	for _, report := range data.ParticipationReports {
+		errs = append(errs, k.participationReports.Set(ctx, report.Id, report))
+	}
+	if data.ParticipationPeriod != nil {
+		errs = append(errs, k.participationPeriod.Set(ctx, *data.ParticipationPeriod))
+	}
+	if data.NativeStakingParams != nil {
+		errs = append(errs, k.SetNativeStakingParams(ctx, *data.NativeStakingParams))
+	}
+
+	if err := errors.Join(errs...); err != nil {
+		panic(fmt.Errorf("error importing native staking while initializing stake genesis: %w", err))
 	}
 }
 
-func (k Keeper) exportValidatorStakes(ctx context.Context) []types.ValidatorStake {
-	stakes, err := k.GetValidatorStakes(ctx)
-	if err != nil {
-		panic(fmt.Errorf("error exporting the validator stakes: %w", err))
+// exportNativeStaking fills in the state of Polygon-native staking. The open participation period
+// and the parameters are left unset when nothing is stored for them.
+func (k Keeper) exportNativeStaking(ctx context.Context, data *types.GenesisState) {
+	var errs [5]error
+	data.ValidatorStakes, errs[0] = k.GetValidatorStakes(ctx)
+	data.ValidatorStatusRecords, errs[1] = allRecords(ctx, k.validatorStatusRecords)
+	data.ParticipationReports, errs[2] = allRecords(ctx, k.participationReports)
+	errs[3] = exportItem(ctx, k.participationPeriod, &data.ParticipationPeriod)
+	errs[4] = exportItem(ctx, k.nativeStakingParams, &data.NativeStakingParams)
+
+	if err := errors.Join(errs[:]...); err != nil {
+		panic(fmt.Errorf("error exporting native staking: %w", err))
+	}
+}
+
+// exportItem points dst at the stored value when there is one.
+func exportItem[V any](ctx context.Context, item collections.Item[V], dst **V) error {
+	value, err := item.Get(ctx)
+	if err == nil {
+		*dst = &value
+	}
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil
 	}
 
-	return stakes
+	return err
 }
 
 func (k Keeper) exportValidatorSigners(ctx context.Context) ([]types.ValidatorSigner, error) {
@@ -222,7 +259,7 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		panic(fmt.Errorf("error exporting the validator signers: %w", err))
 	}
 
-	return &types.GenesisState{
+	data := &types.GenesisState{
 		Validators:                   k.GetAllValidators(ctx),
 		CurrentValidatorSet:          validatorSet,
 		StakingSequences:             sequences,
@@ -230,6 +267,8 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		LastBlockTxs:                 lastBlockTxs,
 		PenultimateBlockValidatorSet: penultimateValidatorSet,
 		ValidatorSigners:             validatorSigners,
-		ValidatorStakes:              k.exportValidatorStakes(ctx),
 	}
+	k.exportNativeStaking(ctx, data)
+
+	return data
 }

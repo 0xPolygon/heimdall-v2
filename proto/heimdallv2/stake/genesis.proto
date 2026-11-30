@@ -7,6 +7,7 @@ import "gogoproto/gogo.proto";
 import "amino/amino.proto";
 import "heimdallv2/stake/last_block_txs.proto";
 import "heimdallv2/stake/native_staking.proto";
+import "heimdallv2/stake/records.proto";
 import "heimdallv2/stake/validator.proto";
 
 // GenesisState defines the stake module's genesis state.
@@ -36,6 +37,17 @@ message GenesisState {
   // Stake records of Polygon-native staking, in validator ID order. Empty
   // before its fork.
   repeated ValidatorStake validator_stakes = 8 [ (gogoproto.nullable) = false ];
+  // Every validator status record, in ID order.
+  repeated ValidatorStatusRecord validator_status_records = 9
+      [ (gogoproto.nullable) = false ];
+  // Every participation report, in ID order.
+  repeated ParticipationReport participation_reports = 10
+      [ (gogoproto.nullable) = false ];
+  // The open participation period. Unset when no milestone has been counted
+  // since the last report.
+  ParticipationPeriod participation_period = 11;
+  // Parameters of Polygon-native staking. Unset means the defaults.
+  Params native_staking_params = 12;
 }
 
 // ValidatorSigner maps a validator ID to its current signer address.

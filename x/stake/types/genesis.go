@@ -72,6 +72,10 @@ func (data GenesisState) Validate() error {
 		return err
 	}
 
+	if err := data.validateRecords(); err != nil {
+		return err
+	}
+
 	return data.ValidateValidatorSigners()
 }
 

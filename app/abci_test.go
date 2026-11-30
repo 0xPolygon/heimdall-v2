@@ -3453,6 +3453,39 @@ func TestPrepareProposal(t *testing.T) {
 var defaultFeeAmount = big.NewInt(10).Exp(big.NewInt(10), big.NewInt(15), nil).Int64()
 
 // TestUpdateBlockProducerStatus tests the updateBlockProducerStatus function in the HeimdallApp by setting up an initial state with active and failed producers, providing a new set of supporting producers, and verifying that the function correctly updates the latest active producers while clearing the latest failed producers, ensuring that the application state reflects the expected changes after the function call.
+// An added milestone counts towards the participation report only from the native staking fork.
+func TestRecordMilestoneVotes(t *testing.T) {
+	_, app, ctx, _ := SetupAppWithABCICtx(t)
+
+	const forkHeight = 50
+	helper.SetNativeStakingHeight(forkHeight)
+	t.Cleanup(func() { helper.SetNativeStakingHeight(0) })
+
+	milestone := &milestoneTypes.MilestoneProposition{
+		StartBlockNumber: 200,
+		BlockHashes:      [][]byte{{1}, {2}, {3}},
+	}
+	supporters := map[uint64]struct{}{1: {}}
+
+	require.NoError(t, app.recordMilestoneVotes(ctx.WithBlockHeight(forkHeight-1), milestone, supporters))
+	require.Nil(t, app.StakeKeeper.ExportGenesis(ctx).ParticipationPeriod, "nothing is counted before the fork")
+
+	require.NoError(t, app.recordMilestoneVotes(ctx.WithBlockHeight(forkHeight), milestone, supporters))
+	require.Equal(t, &stakeTypes.ParticipationPeriod{
+		StartBlock: 200,
+		EndBlock:   202,
+		Milestones: 1,
+		Votes:      []stakeTypes.ValidatorVotes{{ValId: 1, MilestonesVoted: 1}},
+	}, app.StakeKeeper.ExportGenesis(ctx).ParticipationPeriod)
+
+	// a milestone whose votes cannot be counted fails the block, as a skipped one would leave the
+	// report wrong for good
+	farSpan := borTypes.Span{StartBlock: 100_000, EndBlock: 200_000}
+	ctx.KVStore(app.GetKey(stakeTypes.StoreKey)).Set(stakeTypes.ParticipationPeriodKey, []byte{0xff})
+	require.Error(t, app.afterMilestone(ctx.WithBlockHeight(forkHeight), milestone, farSpan, supporters))
+	require.NoError(t, app.afterMilestone(ctx.WithBlockHeight(forkHeight-1), milestone, farSpan, supporters))
+}
+
 func TestUpdateBlockProducerStatus(t *testing.T) {
 	_, app, ctx, _ := SetupAppWithABCICtx(t)
 

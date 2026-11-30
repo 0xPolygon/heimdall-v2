@@ -103,9 +103,9 @@ func (q queryServer) GetValidatorById(ctx context.Context, req *types.QueryValid
 }
 
 // GetValidatorStatusRecords returns the validator status records with ID at or above from_id and
-// record time before to_time. Heimdall creates none yet, so every valid request gets an empty list.
-// Bor fails its block on an error from this query, so only malformed requests are refused.
-func (q queryServer) GetValidatorStatusRecords(_ context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryValidatorStatusRecordsResponse, err error) {
+// record time before to_time. Bor fails its block on an error from this query or from
+// GetParticipationReports, so only malformed requests are refused.
+func (q queryServer) GetValidatorStatusRecords(ctx context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryValidatorStatusRecordsResponse, err error) {
 	startTime := time.Now()
 	defer recordStakeQueryMetric(api.GetValidatorStatusRecordsMethod, startTime, &err)
 
@@ -113,13 +113,14 @@ func (q queryServer) GetValidatorStatusRecords(_ context.Context, req *types.Que
 		return nil, err
 	}
 
-	return &types.QueryValidatorStatusRecordsResponse{ValidatorStatus: []types.ValidatorStatusRecord{}}, nil
+	records, err := recordsBefore(ctx, q.k.validatorStatusRecords, req, func(r types.ValidatorStatusRecord) time.Time { return r.RecordTime })
+
+	return &types.QueryValidatorStatusRecordsResponse{ValidatorStatus: records}, err
 }
 
 // GetParticipationReports returns the participation reports with ID at or above from_id and
-// record time before to_time. Heimdall creates none yet, so every valid request gets an empty list.
-// Bor fails its block on an error from this query, so only malformed requests are refused.
-func (q queryServer) GetParticipationReports(_ context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryParticipationReportsResponse, err error) {
+// record time before to_time.
+func (q queryServer) GetParticipationReports(ctx context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryParticipationReportsResponse, err error) {
 	startTime := time.Now()
 	defer recordStakeQueryMetric(api.GetParticipationReportsMethod, startTime, &err)
 
@@ -127,7 +128,9 @@ func (q queryServer) GetParticipationReports(_ context.Context, req *types.Query
 		return nil, err
 	}
 
-	return &types.QueryParticipationReportsResponse{ParticipationReports: []types.ParticipationReport{}}, nil
+	reports, err := recordsBefore(ctx, q.k.participationReports, req, func(r types.ParticipationReport) time.Time { return r.RecordTime })
+
+	return &types.QueryParticipationReportsResponse{ParticipationReports: reports}, err
 }
 
 // validateRecordListRequest applies the request rules of the clerk module's record-list-with-time query,

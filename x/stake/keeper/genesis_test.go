@@ -10,8 +10,10 @@ import (
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	"github.com/cosmos/cosmos-sdk/types/simulation"
+	"github.com/golang/mock/gomock"
 
 	util "github.com/0xPolygon/heimdall-v2/common/hex"
+	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
@@ -310,7 +312,7 @@ func (s *KeeperTestSuite) TestInitGenesisWithoutCurrentSetBuildsItFromValidators
 	s.Require().Len(set.Validators, len(validators))
 }
 
-func (s *KeeperTestSuite) TestExportImportGenesisKeepsValidatorStakes() {
+func (s *KeeperTestSuite) TestExportImportGenesisKeepsNativeStaking() {
 	s.seedDivergedStore()
 	ctx, keeper, require := s.ctx, s.stakeKeeper, s.Require()
 
@@ -328,6 +330,27 @@ func (s *KeeperTestSuite) TestExportImportGenesisKeepsValidatorStakes() {
 	require.Len(exported.ValidatorStakes, 2)
 	require.True(first.Equal(exported.ValidatorStakes[0]))
 	require.True(second.Equal(exported.ValidatorStakes[1]))
+	require.Empty(exported.ValidatorStatusRecords)
+	require.Empty(exported.ParticipationReports)
+	require.Nil(exported.ParticipationPeriod, "no period is open")
+	require.Nil(exported.NativeStakingParams, "unset parameters are not exported as the defaults")
+
+	// records, an open period and parameters as the fork leaves them
+	helper.SetNativeStakingHeight(1)
+	defer helper.SetNativeStakingHeight(0)
+	s.checkpointKeeper.EXPECT().GetAckCount(gomock.Any()).AnyTimes().Return(uint64(1), nil)
+	_, err := keeper.EndBlocker(ctx.WithBlockHeight(5))
+	require.NoError(err)
+	require.NoError(keeper.SetNativeStakingParams(ctx, types.Params{ParticipationReportBlocks: 10}))
+	require.NoError(keeper.RecordMilestoneVotes(ctx, 100, 109, map[uint64]struct{}{1: {}}))
+	require.NoError(keeper.RecordMilestoneVotes(ctx, 110, 112, map[uint64]struct{}{1: {}}))
+
+	exported = keeper.ExportGenesis(ctx)
+	require.NoError(exported.Validate())
+	require.Len(exported.ValidatorStatusRecords, 1)
+	require.Len(exported.ParticipationReports, 1)
+	require.Equal(&types.ParticipationPeriod{StartBlock: 110, EndBlock: 112, Milestones: 1, Votes: []types.ValidatorVotes{{ValId: 1, MilestonesVoted: 1}}}, exported.ParticipationPeriod)
+	require.Equal(&types.Params{ParticipationReportBlocks: 10}, exported.NativeStakingParams)
 
 	s.SetupTest()
 	s.stakeKeeper.InitGenesis(s.ctx, exported)
@@ -336,6 +359,11 @@ func (s *KeeperTestSuite) TestExportImportGenesisKeepsValidatorStakes() {
 	require.Len(reimported.ValidatorStakes, 2)
 	require.True(first.Equal(reimported.ValidatorStakes[0]))
 	require.True(second.Equal(reimported.ValidatorStakes[1]))
+	require.Equal(exported.ValidatorStatusRecords[0].Validators, reimported.ValidatorStatusRecords[0].Validators)
+	require.True(exported.ValidatorStatusRecords[0].RecordTime.Equal(reimported.ValidatorStatusRecords[0].RecordTime))
+	require.Equal(exported.ParticipationReports[0].Id, reimported.ParticipationReports[0].Id)
+	require.Equal(exported.ParticipationPeriod, reimported.ParticipationPeriod)
+	require.Equal(exported.NativeStakingParams, reimported.NativeStakingParams)
 
 	invalid := first
 	invalid.Landed = math.NewInt(10)
