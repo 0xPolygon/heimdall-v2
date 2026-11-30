@@ -1,16 +1,28 @@
 package keeper_test
 
 import (
+	"context"
 	"math/big"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
 	"time"
 
+	"cosmossdk.io/log"
+	"cosmossdk.io/math"
+	"github.com/cosmos/cosmos-sdk/client"
+	"github.com/cosmos/cosmos-sdk/server/api"
+	"github.com/cosmos/cosmos-sdk/types/query"
 	"github.com/cosmos/cosmos-sdk/types/simulation"
 	"github.com/ethereum/go-ethereum/common"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/golang/mock/gomock"
+	gwruntime "github.com/grpc-ecosystem/grpc-gateway/runtime"
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
+	stakeKeeper "github.com/0xPolygon/heimdall-v2/x/stake/keeper"
 	"github.com/0xPolygon/heimdall-v2/x/stake/testutil"
 	"github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
@@ -163,4 +175,135 @@ func (s *KeeperTestSuite) TestHandleCurrentQueryProposer() {
 	require.NotNil(val)
 
 	require.Equal(res.Validator.Signer, val.Signer)
+}
+
+func (s *KeeperTestSuite) TestQueryRecordListsWithTime() {
+	ctx, require := s.ctx, s.Require()
+	queryServer := stakeKeeper.NewQueryServer(s.stakeKeeper)
+
+	valid := func() *types.QueryRecordListWithTimeRequest {
+		return &types.QueryRecordListWithTimeRequest{
+			FromId:     1,
+			ToTime:     time.Unix(1_800_000_000, 0),
+			Pagination: query.PageRequest{Limit: 50},
+		}
+	}
+
+	testCases := []struct {
+		name   string
+		mutate func(*types.QueryRecordListWithTimeRequest)
+		code   codes.Code
+	}{
+		{"valid", func(*types.QueryRecordListWithTimeRequest) {}, codes.OK},
+		{"smallest limit", func(r *types.QueryRecordListWithTimeRequest) { r.Pagination.Limit = 1 }, codes.OK},
+		{"from_id zero", func(r *types.QueryRecordListWithTimeRequest) { r.FromId = 0 }, codes.InvalidArgument},
+		{"to_time unset", func(r *types.QueryRecordListWithTimeRequest) { r.ToTime = time.Time{} }, codes.InvalidArgument},
+		{"to_time at epoch", func(r *types.QueryRecordListWithTimeRequest) { r.ToTime = time.Unix(0, 0) }, codes.InvalidArgument},
+		{"limit zero", func(r *types.QueryRecordListWithTimeRequest) { r.Pagination.Limit = 0 }, codes.InvalidArgument},
+		{"limit over the maximum", func(r *types.QueryRecordListWithTimeRequest) { r.Pagination.Limit = 51 }, codes.InvalidArgument},
+		{"offset set", func(r *types.QueryRecordListWithTimeRequest) { r.Pagination.Offset = 1 }, codes.InvalidArgument},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			req := valid()
+			tc.mutate(req)
+
+			statusRes, err := queryServer.GetValidatorStatusRecords(ctx, req)
+			require.Equal(tc.code, status.Code(err))
+			if tc.code == codes.OK {
+				require.NotNil(statusRes.ValidatorStatus)
+				require.Empty(statusRes.ValidatorStatus)
+			}
+
+			reportsRes, err := queryServer.GetParticipationReports(ctx, req)
+			require.Equal(tc.code, status.Code(err))
+			if tc.code == codes.OK {
+				require.NotNil(reportsRes.ParticipationReports)
+				require.Empty(reportsRes.ParticipationReports)
+			}
+		})
+	}
+
+	_, err := queryServer.GetValidatorStatusRecords(ctx, nil)
+	require.Equal(codes.InvalidArgument, status.Code(err))
+
+	_, err = queryServer.GetParticipationReports(ctx, nil)
+	require.Equal(codes.InvalidArgument, status.Code(err))
+}
+
+// Bor reads both lists over REST with the clerk/time parameters. The status path shares its prefix
+// with /stake/validator-status/{val_address}, which must not capture it.
+func (s *KeeperTestSuite) TestRecordListsRestRoutes() {
+	require := s.Require()
+
+	mux := restGateway()
+	require.NoError(types.RegisterQueryHandlerClient(context.Background(), mux, s.queryClient))
+
+	const params = "?from_id=1&to_time=2026-11-18T00:00:00Z&pagination.limit=50"
+
+	for path, body := range map[string]string{
+		"/stake/validator-status/time":      `{"validator_status":[]}`,
+		"/stake/participation-reports/time": `{"participation_reports":[]}`,
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path+params, nil))
+
+		require.Equal(http.StatusOK, rec.Code, path)
+		require.JSONEq(body, rec.Body.String(), path)
+	}
+}
+
+// Bor decodes every number from a string and fails its block on a missing amount, so zero values
+// must be written out. The shape is the one in polygon-staking-prototype's fixtures/records.json.
+func (s *KeeperTestSuite) TestRecordListsRestEncoding() {
+	require := s.Require()
+
+	recordTime := time.Date(2026, 11, 18, 0, 30, 0, 0, time.UTC)
+
+	_, marshaler := gwruntime.MarshalerForRequest(restGateway(), httptest.NewRequest(http.MethodGet, "/", nil))
+
+	statusJSON, err := marshaler.Marshal(&types.QueryValidatorStatusRecordsResponse{
+		ValidatorStatus: []types.ValidatorStatusRecord{{
+			Id:         2,
+			RecordTime: recordTime,
+			Validators: []types.ValidatorStatus{
+				{ValidatorId: 1, InSet: true, AcceptedNonce: 1},
+				{ValidatorId: 1000000},
+			},
+		}},
+	})
+	require.NoError(err)
+	require.JSONEq(`{"validator_status":[{"id":"2","record_time":"2026-11-18T00:30:00Z","validators":[
+		{"validator_id":"1","in_set":true,"accepted_nonce":"1"},
+		{"validator_id":"1000000","in_set":false,"accepted_nonce":"0"}]}]}`, string(statusJSON))
+
+	stake, ok := math.NewIntFromString("3000000000000000000000000")
+	require.True(ok)
+
+	reportsJSON, err := marshaler.Marshal(&types.QueryParticipationReportsResponse{
+		ParticipationReports: []types.ParticipationReport{{
+			Id:         1,
+			RecordTime: recordTime,
+			StartBlock: 25600,
+			EndBlock:   25855,
+			Milestones: 16,
+			Validators: []types.Participation{
+				{ValidatorId: 1, MilestonesVoted: 16, EthereumStake: stake, PolygonStake: math.ZeroInt(), InTransit: math.ZeroInt(), VotingPower: 3000000},
+				{ValidatorId: 2},
+			},
+		}},
+	})
+	require.NoError(err)
+	require.JSONEq(`{"participation_reports":[{"id":"1","record_time":"2026-11-18T00:30:00Z",
+		"start_block":"25600","end_block":"25855","milestones":"16","validators":[
+		{"validator_id":"1","milestones_voted":"16","ethereum_stake":"3000000000000000000000000",
+		 "polygon_stake":"0","in_transit":"0","voting_power":"3000000"},
+		{"validator_id":"2","milestones_voted":"0","ethereum_stake":"0",
+		 "polygon_stake":"0","in_transit":"0","voting_power":"0"}]}]}`, string(reportsJSON))
+}
+
+// restGateway is the REST gateway a node serves, with its JSON options.
+func restGateway() *gwruntime.ServeMux {
+	return api.New(client.Context{}, log.NewNopLogger(), nil).GRPCGatewayRouter
 }

@@ -20,6 +20,9 @@ import (
 
 const errEmptyRequest = "empty request"
 
+// maxRecordListLimit mirrors the clerk module's MaxRecordListLimit: Bor asks for both with the same page size.
+const maxRecordListLimit = 50
+
 var _ types.QueryServer = queryServer{}
 
 type queryServer struct {
@@ -97,6 +100,56 @@ func (q queryServer) GetValidatorById(ctx context.Context, req *types.QueryValid
 	}
 
 	return &types.QueryValidatorResponse{Validator: validator}, nil
+}
+
+// GetValidatorStatusRecords returns the validator status records with ID at or above from_id and
+// record time before to_time. Heimdall creates none yet, so every valid request gets an empty list.
+// Bor fails its block on an error from this query, so only malformed requests are refused.
+func (q queryServer) GetValidatorStatusRecords(_ context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryValidatorStatusRecordsResponse, err error) {
+	startTime := time.Now()
+	defer recordStakeQueryMetric(api.GetValidatorStatusRecordsMethod, startTime, &err)
+
+	if err = validateRecordListRequest(req); err != nil {
+		return nil, err
+	}
+
+	return &types.QueryValidatorStatusRecordsResponse{ValidatorStatus: []types.ValidatorStatusRecord{}}, nil
+}
+
+// GetParticipationReports returns the participation reports with ID at or above from_id and
+// record time before to_time. Heimdall creates none yet, so every valid request gets an empty list.
+// Bor fails its block on an error from this query, so only malformed requests are refused.
+func (q queryServer) GetParticipationReports(_ context.Context, req *types.QueryRecordListWithTimeRequest) (_ *types.QueryParticipationReportsResponse, err error) {
+	startTime := time.Now()
+	defer recordStakeQueryMetric(api.GetParticipationReportsMethod, startTime, &err)
+
+	if err = validateRecordListRequest(req); err != nil {
+		return nil, err
+	}
+
+	return &types.QueryParticipationReportsResponse{ParticipationReports: []types.ParticipationReport{}}, nil
+}
+
+// validateRecordListRequest applies the request rules of the clerk module's record-list-with-time query,
+// except that an offset is refused: records are paged by from_id.
+func validateRecordListRequest(req *types.QueryRecordListWithTimeRequest) error {
+	if req == nil {
+		return status.Error(codes.InvalidArgument, errEmptyRequest)
+	}
+	if req.FromId < 1 {
+		return status.Error(codes.InvalidArgument, "from_id cannot be less than 1")
+	}
+	if req.ToTime.Unix() <= 0 {
+		return status.Error(codes.InvalidArgument, "to_time must be greater than Unix epoch")
+	}
+	if req.Pagination.Limit == 0 || req.Pagination.Limit > maxRecordListLimit {
+		return status.Errorf(codes.InvalidArgument, "limit cannot be 0 or greater than %d", maxRecordListLimit)
+	}
+	if req.Pagination.Offset != 0 {
+		return status.Error(codes.InvalidArgument, "offset is not supported, use from_id")
+	}
+
+	return nil
 }
 
 // GetValidatorStatusByAddress queries validator status for given validator address.

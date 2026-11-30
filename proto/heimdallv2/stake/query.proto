@@ -2,9 +2,12 @@ syntax = "proto3";
 package heimdallv2.stake;
 
 import "amino/amino.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
 import "cosmos/query/v1/query.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "heimdallv2/stake/records.proto";
 import "heimdallv2/stake/validator.proto";
 
 option go_package = "github.com/0xPolygon/heimdall-v2/x/stake/types";
@@ -26,6 +29,22 @@ service Query {
   rpc GetValidatorById(QueryValidatorRequest) returns (QueryValidatorResponse) {
     option (cosmos.query.v1.module_query_safe) = true;
     option (google.api.http).get = "/stake/validator/{id}";
+  }
+  // GetValidatorStatusRecords queries validator status records up to a cutoff
+  // time, for Bor to deliver to the Polygon staking contract. It is declared
+  // before GetValidatorStatusByAddress so that its literal path is matched
+  // first.
+  rpc GetValidatorStatusRecords(QueryRecordListWithTimeRequest)
+      returns (QueryValidatorStatusRecordsResponse) {
+    option (cosmos.query.v1.module_query_safe) = true;
+    option (google.api.http).get = "/stake/validator-status/time";
+  }
+  // GetParticipationReports queries participation reports up to a cutoff
+  // time, for Bor to deliver to the Polygon distributor contract.
+  rpc GetParticipationReports(QueryRecordListWithTimeRequest)
+      returns (QueryParticipationReportsResponse) {
+    option (cosmos.query.v1.module_query_safe) = true;
+    option (google.api.http).get = "/stake/participation-reports/time";
   }
   // GetValidatorStatusByAddress queries whether a validator is active or old.
   rpc GetValidatorStatusByAddress(QueryValidatorStatusRequest)
@@ -155,5 +174,38 @@ message QueryCurrentProposerRequest {}
 message QueryCurrentProposerResponse {
   // The validator currently designated as proposer.
   heimdallv2.stake.Validator validator = 1
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
+
+// QueryRecordListWithTimeRequest is the request type for the
+// GetValidatorStatusRecords and GetParticipationReports queries. It has the
+// shape of the clerk module's RecordListWithTimeRequest.
+message QueryRecordListWithTimeRequest {
+  // Starting record ID (inclusive).
+  uint64 from_id = 1 [ (amino.dont_omitempty) = true ];
+  // End time for the query range (exclusive).
+  google.protobuf.Timestamp to_time = 2 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // Pagination parameters. Only the limit is used.
+  cosmos.base.query.v1beta1.PageRequest pagination = 3
+      [ (amino.dont_omitempty) = true, (gogoproto.nullable) = false ];
+}
+
+// QueryValidatorStatusRecordsResponse is the response type for the
+// GetValidatorStatusRecords query.
+message QueryValidatorStatusRecordsResponse {
+  // Validator status records in ID order.
+  repeated ValidatorStatusRecord validator_status = 1
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
+
+// QueryParticipationReportsResponse is the response type for the
+// GetParticipationReports query.
+message QueryParticipationReportsResponse {
+  // Participation reports in ID order.
+  repeated ParticipationReport participation_reports = 1
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }

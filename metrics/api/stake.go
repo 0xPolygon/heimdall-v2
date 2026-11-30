@@ -3,13 +3,15 @@ package api
 const (
 	// Query API methods.
 
-	GetCurrentValidatorSetMethod = "GetCurrentValidatorSet"
-	GetSignerByAddressMethod     = "GetSignerByAddress"
-	GetValidatorByIdMethod       = "GetValidatorById"
-	GetTotalPowerMethod          = "GetTotalPower"
-	IsStakeTxOldMethod           = "IsStakeTxOld"
-	GetCurrentProposerMethod     = "GetCurrentProposer"
-	GetProposersByTimesMethod    = "GetProposersByTimes"
+	GetCurrentValidatorSetMethod    = "GetCurrentValidatorSet"
+	GetSignerByAddressMethod        = "GetSignerByAddress"
+	GetValidatorByIdMethod          = "GetValidatorById"
+	GetTotalPowerMethod             = "GetTotalPower"
+	IsStakeTxOldMethod              = "IsStakeTxOld"
+	GetCurrentProposerMethod        = "GetCurrentProposer"
+	GetProposersByTimesMethod       = "GetProposersByTimes"
+	GetValidatorStatusRecordsMethod = "GetValidatorStatusRecords"
+	GetParticipationReportsMethod   = "GetParticipationReports"
 
 	// Transaction API methods.
 

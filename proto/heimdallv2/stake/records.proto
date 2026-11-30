@@ -1,0 +1,87 @@
+syntax = "proto3";
+package heimdallv2.stake;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/0xPolygon/heimdall-v2/x/stake/types";
+
+// ValidatorStatus is one validator's full current status. Bor delivers it to
+// the Polygon staking contract unchanged.
+message ValidatorStatus {
+  // The validator's ID.
+  uint64 validator_id = 1 [ (amino.dont_omitempty) = true ];
+  // Whether the validator is in Heimdall's validator set.
+  bool in_set = 2 [ (amino.dont_omitempty) = true ];
+  // Polygon nonce of the validator's latest staking event reflected in a
+  // Polygon stake list that Ethereum has accepted. 0 if there is none.
+  uint64 accepted_nonce = 3 [ (amino.dont_omitempty) = true ];
+}
+
+// ValidatorStatusRecord lists the validators whose status changed in one
+// Heimdall block. Records are immutable, and their IDs start at 1 with no gaps.
+message ValidatorStatusRecord {
+  // Position in the list.
+  uint64 id = 1 [ (amino.dont_omitempty) = true ];
+  // Time of the Heimdall block that created the record.
+  google.protobuf.Timestamp record_time = 2 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // One entry per validator whose status changed.
+  repeated ValidatorStatus validators = 3
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
+
+// Participation is one validator's entry in a participation report. POL
+// amounts are in wei.
+message Participation {
+  // The validator's ID.
+  uint64 validator_id = 1 [ (amino.dont_omitempty) = true ];
+  // How many of the period's milestones the validator voted for.
+  uint64 milestones_voted = 2 [ (amino.dont_omitempty) = true ];
+  // POL staked with the validator on Ethereum.
+  string ethereum_stake = 3 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // POL staked with the validator on Polygon.
+  string polygon_stake = 4 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // POL migrating to Polygon for the validator that has not landed.
+  string in_transit = 5 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // The validator's voting power in Heimdall.
+  int64 voting_power = 6 [ (amino.dont_omitempty) = true ];
+}
+
+// ParticipationReport covers the milestones since the previous report. Records
+// are immutable, and their IDs start at 1 with no gaps.
+message ParticipationReport {
+  // Position in the list.
+  uint64 id = 1 [ (amino.dont_omitempty) = true ];
+  // Time of the Heimdall block that created the report.
+  google.protobuf.Timestamp record_time = 2 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // First Bor block covered by the report's milestones.
+  uint64 start_block = 3 [ (amino.dont_omitempty) = true ];
+  // Last Bor block covered by the report's milestones.
+  uint64 end_block = 4 [ (amino.dont_omitempty) = true ];
+  // Number of milestones in the period.
+  uint64 milestones = 5 [ (amino.dont_omitempty) = true ];
+  // One entry per validator in Heimdall's validator set.
+  repeated Participation validators = 6
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
