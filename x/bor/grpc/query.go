@@ -300,8 +300,9 @@ func receiptResponseToTypesReceipt(receipt *proto.Receipt) *ethTypes.Receipt {
 	if receipt.Type > 0xff {
 		return nil
 	}
-	// Bloom and Logs have been intentionally left out as they are not used in the current implementation
+	// Bloom has been intentionally left out as it is not used in the current implementation
 	return &ethTypes.Receipt{
+		Logs:              protoLogsToEthLogs(receipt.Logs),
 		Type:              uint8(receipt.Type),
 		PostState:         receipt.PostState,
 		Status:            receipt.Status,
@@ -316,6 +317,40 @@ func receiptResponseToTypesReceipt(receipt *proto.Receipt) *ethTypes.Receipt {
 		BlockNumber:       big.NewInt(receipt.BlockNumber),
 		TransactionIndex:  uint(receipt.TransactionIndex),
 	}
+}
+
+// protoLogsToEthLogs converts a receipt's logs. Heimdall finds a log by its index and emitting
+// contract and reads its topics and data, so those are carried over exactly.
+func protoLogsToEthLogs(logs []*proto.Log) []*ethTypes.Log {
+	if len(logs) == 0 {
+		return nil
+	}
+
+	out := make([]*ethTypes.Log, 0, len(logs))
+	for _, l := range logs {
+		if l == nil {
+			continue
+		}
+
+		topics := make([]common.Hash, 0, len(l.Topics))
+		for _, topic := range l.Topics {
+			topics = append(topics, protoH256ToHash(topic))
+		}
+
+		out = append(out, &ethTypes.Log{
+			Address:     protoH160ToAddress(l.Address),
+			Topics:      topics,
+			Data:        l.Data,
+			BlockNumber: l.BlockNumber,
+			TxHash:      protoH256ToHash(l.TxHash),
+			TxIndex:     uint(l.TxIndex),
+			BlockHash:   protoH256ToHash(l.BlockHash),
+			Index:       uint(l.Index),
+			Removed:     l.Removed,
+		})
+	}
+
+	return out
 }
 
 func ToBlockNumArg(number *big.Int) string {

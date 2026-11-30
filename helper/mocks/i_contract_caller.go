@@ -10,7 +10,11 @@ import (
 
 	erc20 "github.com/0xPolygon/heimdall-v2/contracts/erc20"
 
+	eventshub "github.com/0xPolygon/heimdall-v2/contracts/eventshub"
+
 	mock "github.com/stretchr/testify/mock"
+
+	polygonstaking "github.com/0xPolygon/heimdall-v2/contracts/polygonstaking"
 
 	rootchain "github.com/0xPolygon/heimdall-v2/contracts/rootchain"
 
@@ -210,6 +214,126 @@ func (_m *IContractCaller) DecodeNewHeaderBlockEvent(_a0 string, _a1 *types.Rece
 	return r0, r1
 }
 
+// DecodePolygonSignerUpdatedEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodePolygonSignerUpdatedEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*polygonstaking.PolygonstakingSignerUpdated, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodePolygonSignerUpdatedEvent")
+	}
+
+	var r0 *polygonstaking.PolygonstakingSignerUpdated
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*polygonstaking.PolygonstakingSignerUpdated, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *polygonstaking.PolygonstakingSignerUpdated); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*polygonstaking.PolygonstakingSignerUpdated)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// DecodePolygonStakeUpdateEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodePolygonStakeUpdateEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*polygonstaking.PolygonstakingStakeUpdate, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodePolygonStakeUpdateEvent")
+	}
+
+	var r0 *polygonstaking.PolygonstakingStakeUpdate
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*polygonstaking.PolygonstakingStakeUpdate, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *polygonstaking.PolygonstakingStakeUpdate); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*polygonstaking.PolygonstakingStakeUpdate)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// DecodePolygonValidatorExitedEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodePolygonValidatorExitedEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*polygonstaking.PolygonstakingValidatorExited, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodePolygonValidatorExitedEvent")
+	}
+
+	var r0 *polygonstaking.PolygonstakingValidatorExited
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*polygonstaking.PolygonstakingValidatorExited, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *polygonstaking.PolygonstakingValidatorExited); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*polygonstaking.PolygonstakingValidatorExited)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// DecodePolygonValidatorRegisteredEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodePolygonValidatorRegisteredEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*polygonstaking.PolygonstakingValidatorRegistered, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodePolygonValidatorRegisteredEvent")
+	}
+
+	var r0 *polygonstaking.PolygonstakingValidatorRegistered
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*polygonstaking.PolygonstakingValidatorRegistered, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *polygonstaking.PolygonstakingValidatorRegistered); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*polygonstaking.PolygonstakingValidatorRegistered)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // DecodeSignerUpdateEvent provides a mock function with given fields: _a0, _a1, _a2
 func (_m *IContractCaller) DecodeSignerUpdateEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*stakinginfo.StakinginfoSignerChange, error) {
 	ret := _m.Called(_a0, _a1, _a2)
@@ -258,6 +382,36 @@ func (_m *IContractCaller) DecodeSlashedEvent(_a0 string, _a1 *types.Receipt, _a
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*stakinginfo.StakinginfoSlashed)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// DecodeStakeMigratedEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodeStakeMigratedEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*eventshub.EventshubStakeMigrated, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodeStakeMigratedEvent")
+	}
+
+	var r0 *eventshub.EventshubStakeMigrated
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*eventshub.EventshubStakeMigrated, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *eventshub.EventshubStakeMigrated); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*eventshub.EventshubStakeMigrated)
 		}
 	}
 
@@ -378,6 +532,36 @@ func (_m *IContractCaller) DecodeValidatorJoinEvent(_a0 string, _a1 *types.Recei
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*stakinginfo.StakinginfoStaked)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, *types.Receipt, uint64) error); ok {
+		r1 = rf(_a0, _a1, _a2)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// DecodeValidatorMigratedEvent provides a mock function with given fields: _a0, _a1, _a2
+func (_m *IContractCaller) DecodeValidatorMigratedEvent(_a0 string, _a1 *types.Receipt, _a2 uint64) (*eventshub.EventshubValidatorMigrated, error) {
+	ret := _m.Called(_a0, _a1, _a2)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecodeValidatorMigratedEvent")
+	}
+
+	var r0 *eventshub.EventshubValidatorMigrated
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) (*eventshub.EventshubValidatorMigrated, error)); ok {
+		return rf(_a0, _a1, _a2)
+	}
+	if rf, ok := ret.Get(0).(func(string, *types.Receipt, uint64) *eventshub.EventshubValidatorMigrated); ok {
+		r0 = rf(_a0, _a1, _a2)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*eventshub.EventshubValidatorMigrated)
 		}
 	}
 

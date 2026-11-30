@@ -20,6 +20,8 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/0xPolygon/heimdall-v2/contracts/erc20"
+	"github.com/0xPolygon/heimdall-v2/contracts/eventshub"
+	"github.com/0xPolygon/heimdall-v2/contracts/polygonstaking"
 	"github.com/0xPolygon/heimdall-v2/contracts/rootchain"
 	"github.com/0xPolygon/heimdall-v2/contracts/slashmanager"
 	"github.com/0xPolygon/heimdall-v2/contracts/stakemanager"
@@ -43,6 +45,15 @@ const (
 	StateSyncedEvent    = "StateSynced"
 	SlashedEvent        = "Slashed"
 	UnJailedEvent       = "UnJailed"
+
+	// events of the Polygon staking contract; its StakeUpdate shares its name with StakingInfo's
+	ValidatorRegisteredEvent = "ValidatorRegistered"
+	SignerUpdatedEvent       = "SignerUpdated"
+	ValidatorExitedEvent     = "ValidatorExited"
+
+	// migration events of the Ethereum EventsHub
+	StakeMigratedEvent     = "StakeMigrated"
+	ValidatorMigratedEvent = "ValidatorMigrated"
 
 	// error messages
 	errUnableToConnect = "unable to connect to bor chain"
@@ -79,6 +90,13 @@ type IContractCaller interface {
 	DecodeSignerUpdateEvent(string, *ethTypes.Receipt, uint64) (*stakinginfo.StakinginfoSignerChange, error)
 
 	DecodeStateSyncedEvent(string, *ethTypes.Receipt, uint64) (*statesender.StatesenderStateSynced, error)
+
+	DecodePolygonValidatorRegisteredEvent(string, *ethTypes.Receipt, uint64) (*polygonstaking.PolygonstakingValidatorRegistered, error)
+	DecodePolygonSignerUpdatedEvent(string, *ethTypes.Receipt, uint64) (*polygonstaking.PolygonstakingSignerUpdated, error)
+	DecodePolygonValidatorExitedEvent(string, *ethTypes.Receipt, uint64) (*polygonstaking.PolygonstakingValidatorExited, error)
+	DecodePolygonStakeUpdateEvent(string, *ethTypes.Receipt, uint64) (*polygonstaking.PolygonstakingStakeUpdate, error)
+	DecodeStakeMigratedEvent(string, *ethTypes.Receipt, uint64) (*eventshub.EventshubStakeMigrated, error)
+	DecodeValidatorMigratedEvent(string, *ethTypes.Receipt, uint64) (*eventshub.EventshubValidatorMigrated, error)
 
 	DecodeSlashedEvent(string, *ethTypes.Receipt, uint64) (*stakinginfo.StakinginfoSlashed, error)
 	DecodeUnJailedEvent(string, *ethTypes.Receipt, uint64) (*stakinginfo.StakinginfoUnJailed, error)
@@ -133,6 +151,9 @@ type ContractCaller struct {
 	StakeManagerABI  abi.ABI
 	SlashManagerABI  abi.ABI
 	PolTokenABI      abi.ABI
+
+	PolygonStakingABI abi.ABI
+	EventsHubABI      abi.ABI
 
 	contractInstanceCache map[contractInstanceKey]interface{}
 	contractInstanceMu    *sync.RWMutex
@@ -1261,6 +1282,8 @@ func populateABIs(contractCallerObj *ContractCaller) error {
 		{&contractCallerObj.StakeManagerABI, stakemanager.StakemanagerMetaData},
 		{&contractCallerObj.SlashManagerABI, slashmanager.SlashmanagerMetaData},
 		{&contractCallerObj.PolTokenABI, erc20.Erc20MetaData},
+		{&contractCallerObj.PolygonStakingABI, polygonstaking.PolygonstakingMetaData},
+		{&contractCallerObj.EventsHubABI, eventshub.EventshubMetaData},
 	}
 
 	for _, a := range abis {

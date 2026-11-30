@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -19,6 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xPolygon/heimdall-v2/contracts/erc20"
+	"github.com/0xPolygon/heimdall-v2/contracts/eventshub"
+	"github.com/0xPolygon/heimdall-v2/contracts/polygonstaking"
 	"github.com/0xPolygon/heimdall-v2/contracts/rootchain"
 	"github.com/0xPolygon/heimdall-v2/contracts/slashmanager"
 	"github.com/0xPolygon/heimdall-v2/contracts/stakemanager"
@@ -293,6 +296,111 @@ func TestDecodeLog(t *testing.T) {
 
 	_, err = caller.DecodeValidatorTopupFeesEvent(rootChain.Hex(), receipt, 3)
 	require.ErrorContains(t, err, "topic event mismatch")
+}
+
+// TestDecodeNativeStakingEvents pins the layout of the Polygon-native staking events against
+// polygon-staking-prototype: the signature, which fields are indexed, and the decoded values.
+func TestDecodeNativeStakingEvents(t *testing.T) {
+	caller, err := NewContractCaller()
+	require.NoError(t, err)
+
+	contract := common.HexToAddress("0x2825f62686974624Af583e23dDd7C7Fe8F1B12ff")
+	signer := common.HexToAddress("0x00000000000000000000000000000000000000bb")
+	other := common.HexToAddress("0x00000000000000000000000000000000000000cc")
+	signerTopic, otherTopic := common.BytesToHash(signer.Bytes()), common.BytesToHash(other.Bytes())
+	pubKey := bytes.Repeat([]byte{7}, 64)
+	valID, nonce := big.NewInt(1_000_000), big.NewInt(3)
+	amount, _ := new(big.Int).SetString("250000000000000000000000", 10)
+
+	newReceipt := func(contractABI *abi.ABI, name string, indexed []common.Hash, nonIndexed ...any) *ethTypes.Receipt {
+		event := contractABI.Events[name]
+		data, err := event.Inputs.NonIndexed().Pack(nonIndexed...)
+		require.NoError(t, err)
+		return &ethTypes.Receipt{Logs: []*ethTypes.Log{{
+			Address: contract,
+			Topics:  append([]common.Hash{event.ID}, indexed...),
+			Data:    data,
+			Index:   2,
+		}}}
+	}
+
+	t.Run("signatures", func(t *testing.T) {
+		staking, hub := caller.PolygonStakingABI.Events, caller.EventsHubABI.Events
+		require.Equal(t, "ValidatorRegistered(uint256,uint256,address,bytes)", staking[ValidatorRegisteredEvent].Sig)
+		require.Equal(t, "SignerUpdated(uint256,uint256,address,address,bytes)", staking[SignerUpdatedEvent].Sig)
+		require.Equal(t, "ValidatorExited(uint256,uint256)", staking[ValidatorExitedEvent].Sig)
+		require.Equal(t, "StakeUpdate(uint256,uint256,uint256,uint256)", staking[StakeUpdateEvent].Sig)
+		require.Equal(t, "StakeMigrated(uint256,uint256,uint256,uint256,address)", hub[StakeMigratedEvent].Sig)
+		require.Equal(t, "ValidatorMigrated(uint256,uint256,uint256,uint256,address)", hub[ValidatorMigratedEvent].Sig)
+	})
+
+	t.Run("validator registered", func(t *testing.T) {
+		receipt := newReceipt(&caller.PolygonStakingABI, ValidatorRegisteredEvent,
+			[]common.Hash{common.BigToHash(valID), signerTopic}, nonce, pubKey)
+		event, err := caller.DecodePolygonValidatorRegisteredEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &polygonstaking.PolygonstakingValidatorRegistered{
+			ValidatorId: valID, Nonce: nonce, Signer: signer, SignerPubkey: pubKey,
+		}, event)
+	})
+
+	t.Run("signer updated", func(t *testing.T) {
+		receipt := newReceipt(&caller.PolygonStakingABI, SignerUpdatedEvent,
+			[]common.Hash{common.BigToHash(valID), signerTopic, otherTopic}, nonce, pubKey)
+		event, err := caller.DecodePolygonSignerUpdatedEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &polygonstaking.PolygonstakingSignerUpdated{
+			ValidatorId: valID, Nonce: nonce, OldSigner: signer, NewSigner: other, SignerPubkey: pubKey,
+		}, event)
+	})
+
+	t.Run("validator exited", func(t *testing.T) {
+		receipt := newReceipt(&caller.PolygonStakingABI, ValidatorExitedEvent,
+			[]common.Hash{common.BigToHash(valID)}, nonce)
+		event, err := caller.DecodePolygonValidatorExitedEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &polygonstaking.PolygonstakingValidatorExited{ValidatorId: valID, Nonce: nonce}, event)
+	})
+
+	t.Run("stake update", func(t *testing.T) {
+		receipt := newReceipt(&caller.PolygonStakingABI, StakeUpdateEvent,
+			[]common.Hash{common.BigToHash(valID), common.BigToHash(nonce)}, amount, big.NewInt(5))
+		event, err := caller.DecodePolygonStakeUpdateEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &polygonstaking.PolygonstakingStakeUpdate{
+			ValidatorId: valID, Nonce: nonce, Stake: amount, Landed: big.NewInt(5),
+		}, event)
+
+		// Ethereum's StakeUpdate has another signature, so neither decodes as the other.
+		_, err = caller.DecodeValidatorStakeUpdateEvent(contract.Hex(), receipt, 2)
+		require.ErrorContains(t, err, "topic event mismatch")
+
+		_, err = caller.DecodePolygonStakeUpdateEvent(other.Hex(), receipt, 2)
+		require.ErrorContains(t, err, errEventNotFound, "a log from another contract must not match")
+	})
+
+	t.Run("stake migrated", func(t *testing.T) {
+		receipt := newReceipt(&caller.EventsHubABI, StakeMigratedEvent,
+			[]common.Hash{common.BigToHash(valID), common.BigToHash(nonce), signerTopic}, amount, big.NewInt(77))
+		event, err := caller.DecodeStakeMigratedEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &eventshub.EventshubStakeMigrated{
+			ValidatorId: valID, Nonce: nonce, Amount: amount, MigrationId: big.NewInt(77), Delegator: signer,
+		}, event)
+
+		_, err = caller.DecodeValidatorMigratedEvent(contract.Hex(), receipt, 2)
+		require.ErrorContains(t, err, "topic event mismatch", "a stake migration is not a validator migration")
+	})
+
+	t.Run("validator migrated", func(t *testing.T) {
+		receipt := newReceipt(&caller.EventsHubABI, ValidatorMigratedEvent,
+			[]common.Hash{common.BigToHash(valID), common.BigToHash(nonce), otherTopic}, amount, big.NewInt(78))
+		event, err := caller.DecodeValidatorMigratedEvent(contract.Hex(), receipt, 2)
+		require.NoError(t, err)
+		require.Equal(t, &eventshub.EventshubValidatorMigrated{
+			ValidatorId: valID, Nonce: nonce, Amount: amount, MigrationId: big.NewInt(78), PolygonOwner: other,
+		}, event)
+	})
 }
 
 // hangingBackend never answers a contract call until its context is done.

@@ -507,11 +507,38 @@ func TestReceiptResponseToTypesReceipt(t *testing.T) {
 			BlockHash:         protoutil.ConvertHashToH256(blockHash),
 			BlockNumber:       1234,
 			TransactionIndex:  10,
+			Logs: []*proto.Log{
+				{
+					Address:     protoutil.ConvertAddressToH160(contractAddr),
+					Topics:      []*commonproto.H256{protoutil.ConvertHashToH256(txHash), protoutil.ConvertHashToH256(blockHash)},
+					Data:        []byte("log_data"),
+					BlockNumber: 1234,
+					TxHash:      protoutil.ConvertHashToH256(txHash),
+					TxIndex:     10,
+					BlockHash:   protoutil.ConvertHashToH256(blockHash),
+					Index:       7,
+				},
+				nil,
+				{Index: 8, Removed: true},
+			},
 		}
 
 		result := receiptResponseToTypesReceipt(protoReceipt)
 
 		require.NotNil(t, result)
+		require.Equal(t, []*ethTypes.Log{
+			{
+				Address:     contractAddr,
+				Topics:      []common.Hash{txHash, blockHash},
+				Data:        []byte("log_data"),
+				BlockNumber: 1234,
+				TxHash:      txHash,
+				TxIndex:     10,
+				BlockHash:   blockHash,
+				Index:       7,
+			},
+			{Topics: []common.Hash{}, Index: 8, Removed: true},
+		}, result.Logs)
 		require.Equal(t, uint8(2), result.Type)
 		require.Equal(t, []byte("state_data"), result.PostState)
 		require.Equal(t, uint64(1), result.Status)
@@ -549,6 +576,7 @@ func TestReceiptResponseToTypesReceipt(t *testing.T) {
 		result := receiptResponseToTypesReceipt(protoReceipt)
 
 		require.NotNil(t, result)
+		require.Nil(t, result.Logs)
 		require.Equal(t, uint8(0), result.Type)
 		require.Equal(t, uint64(0), result.Status)
 		require.Equal(t, uint64(0), result.CumulativeGasUsed)
