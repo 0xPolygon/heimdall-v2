@@ -24,6 +24,26 @@ service Msg {
 
   // ValidatorExit processes a validator exiting the network.
   rpc ValidatorExit(MsgValidatorExit) returns (MsgValidatorExitResponse);
+
+  // PolygonValidatorRegister defines a method for a validator registering on
+  // the Polygon staking contract.
+  rpc PolygonValidatorRegister(MsgPolygonValidatorRegister)
+      returns (MsgPolygonValidatorRegisterResponse);
+
+  // PolygonStakeUpdate defines a method for updating a validator's stake on
+  // the Polygon staking contract.
+  rpc PolygonStakeUpdate(MsgPolygonStakeUpdate)
+      returns (MsgPolygonStakeUpdateResponse);
+
+  // PolygonSignerUpdate defines a method for a validator registered on Polygon
+  // changing its signer.
+  rpc PolygonSignerUpdate(MsgPolygonSignerUpdate)
+      returns (MsgPolygonSignerUpdateResponse);
+
+  // PolygonValidatorExit defines a method for a validator registered on
+  // Polygon exiting.
+  rpc PolygonValidatorExit(MsgPolygonValidatorExit)
+      returns (MsgPolygonValidatorExitResponse);
 }
 
 // MsgValidatorJoin defines the message for a new validator joining the network.
@@ -130,3 +150,102 @@ message MsgValidatorExit {
 
 // MsgValidatorExitResponse defines the response for MsgValidatorExit.
 message MsgValidatorExitResponse {}
+
+// MsgPolygonValidatorRegister relays a ValidatorRegistered event of the Polygon
+// staking contract. The validator's stake arrives in its first stake update.
+message MsgPolygonValidatorRegister {
+  option (cosmos.msg.v1.signer) = "from";
+  option (amino.name) = "heimdallv2/MsgPolygonValidatorRegister";
+  option (gogoproto.equal) = false;
+  option (gogoproto.goproto_getters) = true;
+  string from = 1 [
+    (amino.dont_omitempty) = true,
+    (cosmos_proto.scalar) = "cosmos.AddressString"
+  ];
+  uint64 val_id = 2 [ (amino.dont_omitempty) = true ];
+  // Uncompressed public key of the validator's signer.
+  bytes signer_pub_key = 3 [ (amino.dont_omitempty) = true ];
+  // Bor transaction that carries the event.
+  bytes tx_hash = 4 [ (amino.dont_omitempty) = true ];
+  uint64 log_index = 5 [ (amino.dont_omitempty) = true ];
+  // Bor block of the event.
+  uint64 block_number = 6 [ (amino.dont_omitempty) = true ];
+  // The validator's Polygon nonce, separate from its Ethereum nonce.
+  uint64 nonce = 7 [ (amino.dont_omitempty) = true ];
+}
+
+message MsgPolygonValidatorRegisterResponse {}
+
+// MsgPolygonStakeUpdate relays a StakeUpdate event of the Polygon staking
+// contract.
+message MsgPolygonStakeUpdate {
+  option (cosmos.msg.v1.signer) = "from";
+  option (amino.name) = "heimdallv2/MsgPolygonStakeUpdate";
+  option (gogoproto.equal) = false;
+  option (gogoproto.goproto_getters) = true;
+  string from = 1 [
+    (amino.dont_omitempty) = true,
+    (cosmos_proto.scalar) = "cosmos.AddressString"
+  ];
+  uint64 val_id = 2 [ (amino.dont_omitempty) = true ];
+  // POL staked with the validator on Polygon, in wei.
+  string stake = 3 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int"
+  ];
+  // Migrated POL that has landed for the validator so far, in wei.
+  string landed = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int"
+  ];
+  bytes tx_hash = 5 [ (amino.dont_omitempty) = true ];
+  uint64 log_index = 6 [ (amino.dont_omitempty) = true ];
+  uint64 block_number = 7 [ (amino.dont_omitempty) = true ];
+  uint64 nonce = 8 [ (amino.dont_omitempty) = true ];
+}
+
+message MsgPolygonStakeUpdateResponse {}
+
+// MsgPolygonSignerUpdate relays a SignerUpdated event of the Polygon staking
+// contract.
+message MsgPolygonSignerUpdate {
+  option (cosmos.msg.v1.signer) = "from";
+  option (amino.name) = "heimdallv2/MsgPolygonSignerUpdate";
+  option (gogoproto.equal) = false;
+  option (gogoproto.goproto_getters) = true;
+  string from = 1 [
+    (amino.dont_omitempty) = true,
+    (cosmos_proto.scalar) = "cosmos.AddressString"
+  ];
+  uint64 val_id = 2 [ (amino.dont_omitempty) = true ];
+  // Uncompressed public key of the validator's new signer.
+  bytes new_signer_pub_key = 3 [ (amino.dont_omitempty) = true ];
+  bytes tx_hash = 4 [ (amino.dont_omitempty) = true ];
+  uint64 log_index = 5 [ (amino.dont_omitempty) = true ];
+  uint64 block_number = 6 [ (amino.dont_omitempty) = true ];
+  uint64 nonce = 7 [ (amino.dont_omitempty) = true ];
+}
+
+message MsgPolygonSignerUpdateResponse {}
+
+// MsgPolygonValidatorExit relays a ValidatorExited event of the Polygon staking
+// contract.
+message MsgPolygonValidatorExit {
+  option (cosmos.msg.v1.signer) = "from";
+  option (amino.name) = "heimdallv2/MsgPolygonValidatorExit";
+  option (gogoproto.equal) = false;
+  option (gogoproto.goproto_getters) = true;
+  string from = 1 [
+    (amino.dont_omitempty) = true,
+    (cosmos_proto.scalar) = "cosmos.AddressString"
+  ];
+  uint64 val_id = 2 [ (amino.dont_omitempty) = true ];
+  bytes tx_hash = 3 [ (amino.dont_omitempty) = true ];
+  uint64 log_index = 4 [ (amino.dont_omitempty) = true ];
+  uint64 block_number = 5 [ (amino.dont_omitempty) = true ];
+  uint64 nonce = 6 [ (amino.dont_omitempty) = true ];
+}
+
+message MsgPolygonValidatorExitResponse {}

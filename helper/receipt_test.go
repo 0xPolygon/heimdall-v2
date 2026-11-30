@@ -147,6 +147,58 @@ func TestFetchAndValidateReceipt(t *testing.T) {
 // TestFetchAndValidateReceipt_ContractCallerPanic verifies that a panic
 // inside GetConfirmedTxReceipt (e.g. a malformed RPC response tripping a bad
 // type assertion in the client) is recovered as a nil receipt, not a crash.
+func TestFetchAndValidateBorReceipt(t *testing.T) {
+	txHash := common.Hash{0xab}
+	header := &ethTypes.Header{Number: big.NewInt(100)}
+	valid := func() *ethTypes.Receipt {
+		return &ethTypes.Receipt{
+			Status:      ethTypes.ReceiptStatusSuccessful,
+			BlockNumber: big.NewInt(100),
+			BlockHash:   header.Hash(),
+			Logs:        []*ethTypes.Log{{Index: 1}},
+		}
+	}
+
+	tests := []struct {
+		name       string
+		receipt    func(*ethTypes.Receipt) *ethTypes.Receipt
+		receiptErr error
+		header     *ethTypes.Header
+		headerErr  error
+		want       bool
+	}{
+		{name: "successful receipt in the canonical block", header: header, want: true},
+		{name: "no receipt", receipt: func(*ethTypes.Receipt) *ethTypes.Receipt { return nil }, header: header},
+		{name: "receipt fetch fails", receiptErr: errors.New("bor is down"), header: header},
+		{name: "receipt without a block number", receipt: func(r *ethTypes.Receipt) *ethTypes.Receipt { r.BlockNumber = nil; return r }, header: header},
+		{name: "nil log entry", receipt: func(r *ethTypes.Receipt) *ethTypes.Receipt { r.Logs = append(r.Logs, nil); return r }, header: header},
+		{name: "failed transaction", receipt: func(r *ethTypes.Receipt) *ethTypes.Receipt { r.Status = ethTypes.ReceiptStatusFailed; return r }, header: header},
+		{name: "receipt of another block", receipt: func(r *ethTypes.Receipt) *ethTypes.Receipt { r.BlockNumber = big.NewInt(101); return r }, header: header},
+		{name: "block is not the canonical one", header: &ethTypes.Header{Number: big.NewInt(100), Extra: []byte("fork")}},
+		{name: "no header", header: nil},
+		{name: "header fetch fails", header: header, headerErr: errors.New("bor is down")},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receipt := valid()
+			if tc.receipt != nil {
+				receipt = tc.receipt(receipt)
+			}
+
+			caller := &mocks.IContractCaller{}
+			caller.On("GetBorTxReceipt", txHash).Return(receipt, tc.receiptErr)
+			caller.On("GetBorChainBlock", mock.Anything, mock.Anything).Return(tc.header, tc.headerErr).Maybe()
+
+			got := FetchAndValidateBorReceipt(context.Background(), caller, txHash.Bytes(), 100, log.NewNopLogger())
+			require.Equal(t, tc.want, got != nil)
+			if tc.want {
+				require.Same(t, receipt, got)
+			}
+		})
+	}
+}
+
 func TestFetchAndValidateReceipt_ContractCallerPanic(t *testing.T) {
 	logger := log.NewNopLogger()
 

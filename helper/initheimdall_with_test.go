@@ -69,6 +69,13 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 		conf = CustomAppConfig{}
 		InitHeimdallConfigWith(t.Context(), mkTestHome(t, rpcURL, chain), "")
 		require.Equal(t, want, GetNativeStakingHeight(), chain)
+
+		// no network has a Polygon staking contract yet; a local node uses the prototype's
+		wantContract := ""
+		if chain == "local" {
+			wantContract = DefaultPolygonStakingAddress
+		}
+		require.Equal(t, wantContract, GetPolygonStakingAddress(), chain)
 	}
 }
 
@@ -129,6 +136,7 @@ func restoreInitGlobals(t *testing.T) {
 	origKarwar := karwarHeight
 	origPurley := purleyHeight
 	origNativeStaking := nativeStakingHeight
+	origPolygonStaking := polygonStakingAddress
 	t.Cleanup(func() {
 		conf = origConf
 		Logger = origLogger
@@ -154,6 +162,7 @@ func restoreInitGlobals(t *testing.T) {
 		karwarHeight = origKarwar
 		purleyHeight = origPurley
 		nativeStakingHeight = origNativeStaking
+		polygonStakingAddress = origPolygonStaking
 	})
 }
 

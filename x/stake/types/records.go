@@ -10,15 +10,32 @@ import (
 // DefaultParticipationReportBlocks matches the 256 Bor blocks between two stake update calls.
 const DefaultParticipationReportBlocks = 256
 
+// DefaultMaxValidators is the size of the validator set that Ethereum's StakeManager enforced
+// while it took registrations.
+const DefaultMaxValidators = 105
+
+// DefaultPolygonValidatorIDStart is the first validator ID the Polygon staking contract hands out.
+const DefaultPolygonValidatorIDStart = 1_000_000
+
 // DefaultParams returns the default parameters of Polygon-native staking.
 func DefaultParams() Params {
-	return Params{ParticipationReportBlocks: DefaultParticipationReportBlocks}
+	return Params{
+		ParticipationReportBlocks: DefaultParticipationReportBlocks,
+		MaxValidators:             DefaultMaxValidators,
+		PolygonValidatorIdStart:   DefaultPolygonValidatorIDStart,
+	}
 }
 
 // Validate checks the parameters of Polygon-native staking.
 func (p Params) Validate() error {
 	if p.ParticipationReportBlocks == 0 {
 		return errors.New("participation_report_blocks must be positive")
+	}
+	if p.MaxValidators == 0 {
+		return errors.New("max_validators must be positive")
+	}
+	if p.PolygonValidatorIdStart == 0 {
+		return errors.New("polygon_validator_id_start must be positive")
 	}
 
 	return nil

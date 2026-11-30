@@ -263,6 +263,37 @@ func (srv msgServer) ValidatorExit(ctx context.Context, msg *types.MsgValidatorE
 	return &types.MsgValidatorExitResponse{}, nil
 }
 
+// PolygonValidatorRegister relays a validator registering on the Polygon staking contract.
+func (srv msgServer) PolygonValidatorRegister(ctx context.Context, msg *types.MsgPolygonValidatorRegister) (*types.MsgPolygonValidatorRegisterResponse, error) {
+	return &types.MsgPolygonValidatorRegisterResponse{}, srv.polygonStakingMsg(ctx, msg)
+}
+
+// PolygonStakeUpdate relays a validator's stake on the Polygon staking contract.
+func (srv msgServer) PolygonStakeUpdate(ctx context.Context, msg *types.MsgPolygonStakeUpdate) (*types.MsgPolygonStakeUpdateResponse, error) {
+	return &types.MsgPolygonStakeUpdateResponse{}, srv.polygonStakingMsg(ctx, msg)
+}
+
+// PolygonSignerUpdate relays a signer change of a validator registered on Polygon.
+func (srv msgServer) PolygonSignerUpdate(ctx context.Context, msg *types.MsgPolygonSignerUpdate) (*types.MsgPolygonSignerUpdateResponse, error) {
+	return &types.MsgPolygonSignerUpdateResponse{}, srv.polygonStakingMsg(ctx, msg)
+}
+
+// PolygonValidatorExit relays the exit of a validator registered on Polygon.
+func (srv msgServer) PolygonValidatorExit(ctx context.Context, msg *types.MsgPolygonValidatorExit) (*types.MsgPolygonValidatorExitResponse, error) {
+	return &types.MsgPolygonValidatorExitResponse{}, srv.polygonStakingMsg(ctx, msg)
+}
+
+// polygonStakingMsg admits a message that relays a Polygon staking event. Before the native
+// staking fork it fails, so a proposal that carries one is rejected, as it is by a node whose
+// binary does not know the message.
+func (srv msgServer) polygonStakingMsg(ctx context.Context, msg types.PolygonStakingMsg) (err error) {
+	defer recordStakeTransactionMetric(api.PolygonStakingMethod, time.Now(), &err)
+
+	_, err = srv.k.nextPolygonEvent(ctx, sdk.UnwrapSDKContext(ctx).BlockHeight(), msg)
+
+	return err
+}
+
 func recordStakeTransactionMetric(method string, start time.Time, err *error) {
 	success := *err == nil
 	api.RecordAPICallWithStart(api.StakeSubsystem, method, api.TxType, success, start)

@@ -3453,6 +3453,24 @@ func TestPrepareProposal(t *testing.T) {
 var defaultFeeAmount = big.NewInt(10).Exp(big.NewInt(10), big.NewInt(15), nil).Int64()
 
 // TestUpdateBlockProducerStatus tests the updateBlockProducerStatus function in the HeimdallApp by setting up an initial state with active and failed producers, providing a new set of supporting producers, and verifying that the function correctly updates the latest active producers while clearing the latest failed producers, ensuring that the application state reflects the expected changes after the function call.
+// The stake module reads which Bor blocks are final from the milestone module. A Polygon staking
+// event that has passed every stateless check reaches that lookup.
+func TestStakeKeeperReadsMilestones(t *testing.T) {
+	_, app, ctx, _ := SetupAppWithABCICtx(t)
+
+	helper.SetNativeStakingHeight(1)
+	helper.SetPolygonStakingAddress(helper.DefaultPolygonStakingAddress)
+	t.Cleanup(func() {
+		helper.SetNativeStakingHeight(0)
+		helper.SetPolygonStakingAddress("")
+	})
+
+	msg := stakeTypes.NewMsgPolygonValidatorExit(common.Address{1}.Hex(), 1, common.Hash{1}.Bytes(), 0, 10, 1)
+	require.NotPanics(t, func() {
+		require.Equal(t, sidetxs.Vote_VOTE_NO, app.sideTxCfg.GetSideHandler(msg)(ctx.WithBlockHeight(5), msg))
+	})
+}
+
 // An added milestone counts towards the participation report only from the native staking fork.
 func TestRecordMilestoneVotes(t *testing.T) {
 	_, app, ctx, _ := SetupAppWithABCICtx(t)

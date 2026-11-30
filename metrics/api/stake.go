@@ -19,6 +19,7 @@ const (
 	StakeUpdateMethod   = "StakeUpdate"
 	SignerUpdateMethod  = "SignerUpdate"
 	ValidatorExitMethod = "ValidatorExit"
+	PolygonStakingMethod = "PolygonStaking"
 
 	// Side message handler methods.
 
@@ -26,6 +27,7 @@ const (
 	SideHandleMsgStakeUpdateMethod   = "SideHandleMsgStakeUpdate"
 	SideHandleMsgSignerUpdateMethod  = "SideHandleMsgSignerUpdate"
 	SideHandleMsgValidatorExitMethod = "SideHandleMsgValidatorExit"
+	SideHandlePolygonStakingMethod   = "SideHandlePolygonStaking"
 
 	// Post message handler methods.
 
@@ -33,4 +35,5 @@ const (
 	PostHandleMsgStakeUpdateMethod   = "PostHandleMsgStakeUpdate"
 	PostHandleMsgSignerUpdateMethod  = "PostHandleMsgSignerUpdate"
 	PostHandleMsgValidatorExitMethod = "PostHandleMsgValidatorExit"
+	PostHandlePolygonStakingMethod   = "PostHandlePolygonStaking"
 )

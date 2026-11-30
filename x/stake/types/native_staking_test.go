@@ -97,3 +97,19 @@ func TestGenesisState_ValidateValidatorStakes(t *testing.T) {
 	require.ErrorContains(t, GenesisState{ValidatorStakes: []ValidatorStake{valid, valid}}.Validate(), "duplicate stake record")
 	require.ErrorContains(t, GenesisState{ValidatorStakes: []ValidatorStake{{ValId: 1}}}.Validate(), "unset or negative")
 }
+
+func TestValidatorStakeRegistration(t *testing.T) {
+	stake := NewValidatorStake(1)
+	require.False(t, stake.OnPolygon())
+	require.False(t, stake.Exiting())
+
+	for _, registration := range []Registration{Registration_REGISTRATION_POLYGON, Registration_REGISTRATION_MIGRATED} {
+		stake.Registration = registration
+		require.True(t, stake.OnPolygon())
+	}
+
+	stake.PendingExitNonce = 4
+	require.True(t, stake.Exiting(), "an exit that is held")
+	stake.PendingExitNonce, stake.Exited = 0, true
+	require.True(t, stake.Exiting(), "an exit in effect")
+}

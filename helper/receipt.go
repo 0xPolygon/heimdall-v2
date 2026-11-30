@@ -59,6 +59,43 @@ func FetchAndValidateReceipt(
 	return receipt
 }
 
+// FetchAndValidateBorReceipt fetches the Bor receipt of a transaction that carries an event at
+// blockNumber. It returns nil unless the transaction succeeded in that block and the block is
+// the canonical one at that height on this node's Bor. Callers should vote NO on nil, and must
+// separately check that a milestone has finalized the block.
+func FetchAndValidateBorReceipt(ctx context.Context, contractCaller IContractCaller, txHash []byte, blockNumber uint64, logger log.Logger) *ethTypes.Receipt {
+	params := ReceiptValidationParams{TxHash: txHash, MsgBlockNumber: blockNumber, ModuleName: "stake"}
+
+	receipt, err := RunIsolated(func() (*ethTypes.Receipt, error) {
+		return contractCaller.GetBorTxReceipt(common.BytesToHash(txHash))
+	})
+	if receipt == nil || err != nil || receipt.BlockNumber == nil {
+		logger.Error("Failed to get bor tx receipt", "txHash", common.Bytes2Hex(txHash), "error", err)
+		return nil
+	}
+
+	if !receiptLogsAreWellFormed(receipt.Logs, params, logger) {
+		return nil
+	}
+
+	if receipt.Status != ethTypes.ReceiptStatusSuccessful || receipt.BlockNumber.Uint64() != blockNumber {
+		logger.Error("Bor receipt is not a success in the message's block",
+			"txHash", common.Bytes2Hex(txHash), "status", receipt.Status,
+			"msgBlockNumber", blockNumber, "receiptBlockNumber", receipt.BlockNumber.Uint64())
+		return nil
+	}
+
+	header, err := RunIsolated(func() (*ethTypes.Header, error) {
+		return contractCaller.GetBorChainBlock(ctx, receipt.BlockNumber)
+	})
+	if header == nil || err != nil || header.Hash() != receipt.BlockHash {
+		logger.Error("Bor receipt is not from the canonical block", "txHash", common.Bytes2Hex(txHash), "blockNumber", blockNumber, "error", err)
+		return nil
+	}
+
+	return receipt
+}
+
 // receiptLogsAreWellFormed rejects a receipt containing a nil log entry.
 // A single nil entry breaks every Decode*Event caller's matching loop, so
 // it's checked once here; a per-log shape issue (see helper.UnpackLog) is

@@ -4,6 +4,7 @@
 package types
 
 import (
+	bytes "bytes"
 	cosmossdk_io_math "cosmossdk.io/math"
 	fmt "fmt"
 	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
@@ -25,6 +26,38 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
+// Registration is the chain a validator is registered on.
+type Registration int32
+
+const (
+	// Registered on Ethereum, where its key changes and exits happen.
+	Registration_REGISTRATION_ETHEREUM Registration = 0
+	// Registered on Polygon, with an ID from the Polygon range.
+	Registration_REGISTRATION_POLYGON Registration = 1
+	// Registered on Ethereum first and migrated to Polygon, keeping its ID.
+	Registration_REGISTRATION_MIGRATED Registration = 2
+)
+
+var Registration_name = map[int32]string{
+	0: "REGISTRATION_ETHEREUM",
+	1: "REGISTRATION_POLYGON",
+	2: "REGISTRATION_MIGRATED",
+}
+
+var Registration_value = map[string]int32{
+	"REGISTRATION_ETHEREUM": 0,
+	"REGISTRATION_POLYGON":  1,
+	"REGISTRATION_MIGRATED": 2,
+}
+
+func (x Registration) String() string {
+	return proto.EnumName(Registration_name, int32(x))
+}
+
+func (Registration) EnumDescriptor() ([]byte, []int) {
+	return fileDescriptor_f4cc7eb19d287da6, []int{0}
+}
+
 // ValidatorStake is where the POL staked with a validator sits. Amounts are in
 // wei. The validator's voting power is the whole POL in ethereum_stake +
 // polygon_stake + (migrated - landed).
@@ -41,6 +74,20 @@ type ValidatorStake struct {
 	// Migrated POL that has landed on Polygon, from the validator's last stake
 	// update. It never exceeds migrated; the difference is in transit.
 	Landed cosmossdk_io_math.Int `protobuf:"bytes,5,opt,name=landed,proto3,customtype=cosmossdk.io/math.Int" json:"landed"`
+	// Nonce of the validator's last applied Polygon staking event. 0 if none.
+	PolygonNonce uint64 `protobuf:"varint,6,opt,name=polygon_nonce,json=polygonNonce,proto3" json:"polygon_nonce,omitempty"`
+	// The chain the validator is registered on.
+	Registration Registration `protobuf:"varint,7,opt,name=registration,proto3,enum=heimdallv2.stake.Registration" json:"registration,omitempty"`
+	// Nonce of an exit on Polygon that is applied but not yet in effect. 0 if
+	// there is none.
+	PendingExitNonce uint64 `protobuf:"varint,8,opt,name=pending_exit_nonce,json=pendingExitNonce,proto3" json:"pending_exit_nonce,omitempty"`
+	// Uncompressed public key of a signer change on Polygon that is applied but
+	// not yet in effect. Empty if there is none.
+	PendingSignerPubKey []byte `protobuf:"bytes,9,opt,name=pending_signer_pub_key,json=pendingSignerPubKey,proto3" json:"pending_signer_pub_key,omitempty"`
+	// Nonce of that signer change.
+	PendingSignerNonce uint64 `protobuf:"varint,10,opt,name=pending_signer_nonce,json=pendingSignerNonce,proto3" json:"pending_signer_nonce,omitempty"`
+	// Set once an exit on Polygon is in effect.
+	Exited bool `protobuf:"varint,11,opt,name=exited,proto3" json:"exited,omitempty"`
 }
 
 func (m *ValidatorStake) Reset()         { *m = ValidatorStake{} }
@@ -83,11 +130,59 @@ func (m *ValidatorStake) GetValId() uint64 {
 	return 0
 }
 
+func (m *ValidatorStake) GetPolygonNonce() uint64 {
+	if m != nil {
+		return m.PolygonNonce
+	}
+	return 0
+}
+
+func (m *ValidatorStake) GetRegistration() Registration {
+	if m != nil {
+		return m.Registration
+	}
+	return Registration_REGISTRATION_ETHEREUM
+}
+
+func (m *ValidatorStake) GetPendingExitNonce() uint64 {
+	if m != nil {
+		return m.PendingExitNonce
+	}
+	return 0
+}
+
+func (m *ValidatorStake) GetPendingSignerPubKey() []byte {
+	if m != nil {
+		return m.PendingSignerPubKey
+	}
+	return nil
+}
+
+func (m *ValidatorStake) GetPendingSignerNonce() uint64 {
+	if m != nil {
+		return m.PendingSignerNonce
+	}
+	return 0
+}
+
+func (m *ValidatorStake) GetExited() bool {
+	if m != nil {
+		return m.Exited
+	}
+	return false
+}
+
 // Params holds the parameters of Polygon-native staking.
 type Params struct {
 	// A participation report is created once the milestones of the open period
 	// cover at least this many Bor blocks.
 	ParticipationReportBlocks uint64 `protobuf:"varint,1,opt,name=participation_report_blocks,json=participationReportBlocks,proto3" json:"participation_report_blocks,omitempty"`
+	// Size of the validator set. A validator registered on Polygon is admitted
+	// only while the set is below it.
+	MaxValidators uint64 `protobuf:"varint,2,opt,name=max_validators,json=maxValidators,proto3" json:"max_validators,omitempty"`
+	// First validator ID the Polygon staking contract hands out. IDs below it
+	// belong to validators that registered on Ethereum.
+	PolygonValidatorIdStart uint64 `protobuf:"varint,3,opt,name=polygon_validator_id_start,json=polygonValidatorIdStart,proto3" json:"polygon_validator_id_start,omitempty"`
 }
 
 func (m *Params) Reset()         { *m = Params{} }
@@ -130,9 +225,81 @@ func (m *Params) GetParticipationReportBlocks() uint64 {
 	return 0
 }
 
+func (m *Params) GetMaxValidators() uint64 {
+	if m != nil {
+		return m.MaxValidators
+	}
+	return 0
+}
+
+func (m *Params) GetPolygonValidatorIdStart() uint64 {
+	if m != nil {
+		return m.PolygonValidatorIdStart
+	}
+	return 0
+}
+
+// PendingValidator is a validator registered on Polygon that Heimdall has not
+// admitted to the set yet.
+type PendingValidator struct {
+	// The validator's ID.
+	ValId uint64 `protobuf:"varint,1,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	// Uncompressed public key of the validator's signer.
+	PubKey []byte `protobuf:"bytes,2,opt,name=pub_key,json=pubKey,proto3" json:"pub_key,omitempty"`
+}
+
+func (m *PendingValidator) Reset()         { *m = PendingValidator{} }
+func (m *PendingValidator) String() string { return proto.CompactTextString(m) }
+func (*PendingValidator) ProtoMessage()    {}
+func (*PendingValidator) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f4cc7eb19d287da6, []int{2}
+}
+func (m *PendingValidator) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *PendingValidator) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_PendingValidator.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *PendingValidator) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_PendingValidator.Merge(m, src)
+}
+func (m *PendingValidator) XXX_Size() int {
+	return m.Size()
+}
+func (m *PendingValidator) XXX_DiscardUnknown() {
+	xxx_messageInfo_PendingValidator.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_PendingValidator proto.InternalMessageInfo
+
+func (m *PendingValidator) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *PendingValidator) GetPubKey() []byte {
+	if m != nil {
+		return m.PubKey
+	}
+	return nil
+}
+
 func init() {
+	proto.RegisterEnum("heimdallv2.stake.Registration", Registration_name, Registration_value)
 	proto.RegisterType((*ValidatorStake)(nil), "heimdallv2.stake.ValidatorStake")
 	proto.RegisterType((*Params)(nil), "heimdallv2.stake.Params")
+	proto.RegisterType((*PendingValidator)(nil), "heimdallv2.stake.PendingValidator")
 }
 
 func init() {
@@ -140,31 +307,48 @@ func init() {
 }
 
 var fileDescriptor_f4cc7eb19d287da6 = []byte{
-	// 378 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x8c, 0x92, 0xb1, 0x6a, 0xe3, 0x30,
-	0x18, 0xc7, 0xad, 0x5c, 0x62, 0xee, 0xc4, 0x25, 0xdc, 0x99, 0x3b, 0xf0, 0xe5, 0x0e, 0x27, 0x04,
-	0x0e, 0xc2, 0xc1, 0x59, 0x25, 0xdd, 0x32, 0x74, 0x30, 0x94, 0x36, 0x5b, 0x48, 0x69, 0x87, 0x2e,
-	0x46, 0xb1, 0x84, 0x2d, 0x22, 0x59, 0x46, 0x56, 0x4c, 0xf2, 0x16, 0x7d, 0x84, 0x8e, 0x1d, 0xfb,
-	0x10, 0x1d, 0x32, 0x66, 0x2c, 0x1d, 0x42, 0x49, 0x86, 0xf6, 0x31, 0x4a, 0x6c, 0xa7, 0x25, 0x5b,
-	0x16, 0xf1, 0x49, 0xfc, 0x7f, 0x3f, 0x89, 0x4f, 0x1f, 0xfc, 0x1b, 0x51, 0x26, 0x08, 0xe6, 0x3c,
-	0xeb, 0xa1, 0x54, 0xe3, 0x09, 0x45, 0x31, 0xd6, 0x2c, 0xa3, 0xfe, 0x76, 0xc3, 0xe2, 0xd0, 0x4d,
-	0x94, 0xd4, 0xd2, 0xfa, 0xf6, 0x11, 0x73, 0xf3, 0x58, 0xf3, 0x3b, 0x16, 0x2c, 0x96, 0x28, 0x5f,
-	0x8b, 0x50, 0xf3, 0x47, 0x28, 0x43, 0x99, 0x97, 0x68, 0x5b, 0x15, 0xa7, 0x9d, 0x87, 0x0a, 0x6c,
-	0x5c, 0x61, 0xce, 0x08, 0xd6, 0x52, 0x5d, 0x6c, 0x59, 0xeb, 0x0f, 0x34, 0x33, 0xcc, 0x7d, 0x46,
-	0x6c, 0xd0, 0x06, 0xdd, 0xaa, 0x57, 0xbb, 0x7b, 0xb9, 0xff, 0x07, 0x46, 0xb5, 0x0c, 0xf3, 0x01,
-	0xb1, 0x06, 0xb0, 0x41, 0x75, 0x44, 0x15, 0x9d, 0x8a, 0xfc, 0x15, 0xd4, 0xae, 0xb4, 0x41, 0xf7,
-	0x8b, 0xd7, 0x59, 0xac, 0x5a, 0xc6, 0xd3, 0xaa, 0xf5, 0x33, 0x90, 0xa9, 0x90, 0x69, 0x4a, 0x26,
-	0x2e, 0x93, 0x48, 0x60, 0x1d, 0xb9, 0x83, 0x58, 0x17, 0x8a, 0xfa, 0x8e, 0x2c, 0x2e, 0x3a, 0x83,
-	0xf5, 0x44, 0xf2, 0x79, 0x28, 0xe3, 0xd2, 0xf4, 0xe9, 0x60, 0xd3, 0xd7, 0x12, 0x2c, 0x44, 0x27,
-	0xf0, 0xb3, 0x60, 0xa1, 0xc2, 0x9a, 0x12, 0xbb, 0x7a, 0xb0, 0xe3, 0x9d, 0xb1, 0xfa, 0xd0, 0xe4,
-	0x38, 0x26, 0x94, 0xd8, 0xb5, 0x83, 0xe9, 0x92, 0xe8, 0x57, 0x5f, 0x6f, 0x5b, 0xa0, 0x73, 0x09,
-	0xcd, 0x21, 0x56, 0x58, 0xa4, 0xd6, 0x29, 0xfc, 0x9d, 0x60, 0xa5, 0x59, 0xc0, 0x12, 0xac, 0x99,
-	0x8c, 0x7d, 0x45, 0x13, 0xa9, 0xb4, 0x3f, 0xe6, 0x32, 0x98, 0xa4, 0xfb, 0x2d, 0xfd, 0xb5, 0x97,
-	0x1c, 0xe5, 0x41, 0x2f, 0xcf, 0x15, 0x5a, 0xef, 0x7c, 0xb1, 0x76, 0xc0, 0x72, 0xed, 0x80, 0xe7,
-	0xb5, 0x03, 0x6e, 0x36, 0x8e, 0xb1, 0xdc, 0x38, 0xc6, 0xe3, 0xc6, 0x31, 0xae, 0xdd, 0x90, 0xe9,
-	0x68, 0x3a, 0x76, 0x03, 0x29, 0xd0, 0xd1, 0x6c, 0x58, 0x74, 0x03, 0xed, 0xe6, 0xe0, 0x7f, 0xd6,
-	0x43, 0xb3, 0x72, 0x62, 0xf4, 0x3c, 0xa1, 0xe9, 0xd8, 0xcc, 0xbf, 0xfb, 0xf8, 0x2d, 0x00, 0x00,
-	0xff, 0xff, 0xd2, 0x05, 0xd0, 0xd6, 0x52, 0x02, 0x00, 0x00,
+	// 642 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x8c, 0x94, 0xcf, 0x6e, 0xd3, 0x4c,
+	0x14, 0xc5, 0x33, 0xfd, 0x1a, 0xb7, 0x9d, 0x2f, 0x8d, 0xc2, 0xd0, 0x82, 0x5b, 0xc0, 0x8d, 0x2a,
+	0x21, 0x45, 0x15, 0xd8, 0xa8, 0x5d, 0x20, 0x75, 0x81, 0xd4, 0x08, 0x2b, 0xb5, 0xa0, 0x6d, 0xe4,
+	0x04, 0x24, 0x58, 0x60, 0x4d, 0xe2, 0x91, 0x33, 0x8a, 0xed, 0xb1, 0xec, 0x49, 0xe4, 0xec, 0x79,
+	0x00, 0x1e, 0x81, 0x25, 0x4b, 0xde, 0x82, 0x2e, 0xbb, 0x44, 0x2c, 0x2a, 0xd4, 0x2e, 0xe0, 0x31,
+	0x90, 0xc7, 0x7f, 0xea, 0x94, 0x05, 0xd9, 0x44, 0x8e, 0xe7, 0xfc, 0xee, 0x99, 0x3b, 0xf7, 0x78,
+	0xe0, 0xe3, 0x11, 0xa1, 0x9e, 0x8d, 0x5d, 0x77, 0xba, 0xaf, 0x45, 0x1c, 0x8f, 0x89, 0xe6, 0x63,
+	0x4e, 0xa7, 0xc4, 0x4a, 0xfe, 0x50, 0xdf, 0x51, 0x83, 0x90, 0x71, 0x86, 0x1a, 0x37, 0x32, 0x55,
+	0xc8, 0xb6, 0xef, 0x60, 0x8f, 0xfa, 0x4c, 0x13, 0xbf, 0xa9, 0x68, 0x7b, 0xc3, 0x61, 0x0e, 0x13,
+	0x8f, 0x5a, 0xf2, 0x94, 0xbe, 0xdd, 0xfd, 0x58, 0x85, 0xf5, 0xb7, 0xd8, 0xa5, 0x36, 0xe6, 0x2c,
+	0xec, 0x25, 0x2c, 0x7a, 0x08, 0xa5, 0x29, 0x76, 0x2d, 0x6a, 0xcb, 0xa0, 0x09, 0x5a, 0xcb, 0xed,
+	0xea, 0x97, 0x5f, 0x5f, 0xf7, 0x80, 0x59, 0x9d, 0x62, 0xd7, 0xb0, 0x91, 0x01, 0xeb, 0x84, 0x8f,
+	0x48, 0x48, 0x26, 0x9e, 0xd8, 0x05, 0x91, 0x97, 0x9a, 0xa0, 0xb5, 0xd6, 0xde, 0x3d, 0xbf, 0xdc,
+	0xa9, 0xfc, 0xb8, 0xdc, 0xd9, 0x1c, 0xb2, 0xc8, 0x63, 0x51, 0x64, 0x8f, 0x55, 0xca, 0x34, 0x0f,
+	0xf3, 0x91, 0x6a, 0xf8, 0x3c, 0x2d, 0xb1, 0x9e, 0x93, 0xa9, 0x51, 0x07, 0xae, 0x07, 0xcc, 0x9d,
+	0x39, 0xcc, 0xcf, 0x2a, 0xfd, 0xb7, 0x70, 0xa5, 0x5a, 0x06, 0xa6, 0x85, 0x5e, 0xc0, 0x55, 0x8f,
+	0x3a, 0x21, 0xe6, 0xc4, 0x96, 0x97, 0x17, 0xae, 0x51, 0x30, 0xe8, 0x10, 0x4a, 0x2e, 0xf6, 0x6d,
+	0x62, 0xcb, 0xd5, 0x85, 0xe9, 0x8c, 0x40, 0x7b, 0x37, 0x4d, 0xf8, 0xcc, 0x1f, 0x12, 0x59, 0x2a,
+	0x1f, 0x5a, 0xbe, 0xcf, 0xd3, 0x64, 0x09, 0x19, 0xb0, 0x16, 0x12, 0x87, 0x46, 0x3c, 0xc4, 0x9c,
+	0x32, 0x5f, 0x5e, 0x69, 0x82, 0x56, 0x7d, 0x5f, 0x51, 0x6f, 0x8f, 0x4f, 0x35, 0x4b, 0xaa, 0xa2,
+	0x54, 0x19, 0x45, 0x07, 0x10, 0x05, 0xc4, 0xb7, 0xa9, 0xef, 0x58, 0x24, 0xa6, 0x3c, 0xf3, 0x5e,
+	0x2d, 0x7b, 0x37, 0x32, 0x81, 0x1e, 0x53, 0x9e, 0xfa, 0x1f, 0xc2, 0x7b, 0x39, 0x14, 0x51, 0xc7,
+	0x27, 0xa1, 0x15, 0x4c, 0x06, 0xd6, 0x98, 0xcc, 0xe4, 0xb5, 0x26, 0x68, 0xd5, 0x72, 0xf0, 0x6e,
+	0x26, 0xea, 0x09, 0x4d, 0x77, 0x32, 0x78, 0x45, 0x66, 0xe8, 0x39, 0xdc, 0xb8, 0xc5, 0xa6, 0x96,
+	0xb0, 0x6c, 0x89, 0xe6, 0xc8, 0xd4, 0xf4, 0x11, 0x94, 0x92, 0x1d, 0x12, 0x5b, 0xfe, 0xbf, 0x09,
+	0x5a, 0xab, 0xb9, 0x34, 0x7b, 0x79, 0xb8, 0xfc, 0xfb, 0xf3, 0x0e, 0xd8, 0xfd, 0x06, 0xa0, 0xd4,
+	0xc5, 0x21, 0xf6, 0x22, 0xa4, 0xc3, 0x07, 0x01, 0x0e, 0x39, 0x1d, 0xd2, 0x40, 0xb4, 0x6a, 0x85,
+	0x24, 0x60, 0x21, 0xb7, 0x06, 0x2e, 0x1b, 0x8e, 0xa3, 0xf9, 0x4c, 0x6e, 0xcd, 0x29, 0x4d, 0x21,
+	0x6c, 0x0b, 0x1d, 0x7a, 0x02, 0xeb, 0x1e, 0x8e, 0xad, 0x69, 0x9e, 0xed, 0x48, 0xe4, 0xb4, 0x20,
+	0xd7, 0x3d, 0x1c, 0x17, 0xb9, 0x8f, 0x50, 0x1b, 0x6e, 0xe7, 0x53, 0x2c, 0x08, 0x8b, 0xda, 0x49,
+	0x2e, 0x43, 0x2e, 0x72, 0x59, 0x90, 0xf7, 0x33, 0x61, 0x41, 0x1b, 0x76, 0x2f, 0x51, 0x65, 0x9d,
+	0x74, 0x61, 0xa3, 0x9b, 0x1e, 0x42, 0x21, 0xf8, 0xc7, 0x17, 0xa5, 0xc0, 0x95, 0x7c, 0x0c, 0x4b,
+	0xe5, 0x31, 0x48, 0x81, 0x38, 0xf9, 0xbd, 0x0f, 0xb0, 0x56, 0xce, 0x03, 0xda, 0x82, 0x9b, 0xa6,
+	0xde, 0x31, 0x7a, 0x7d, 0xf3, 0xa8, 0x6f, 0x9c, 0x9d, 0x5a, 0x7a, 0xff, 0x58, 0x37, 0xf5, 0x37,
+	0x27, 0x8d, 0x0a, 0x92, 0xe1, 0xc6, 0xdc, 0x52, 0xf7, 0xec, 0xf5, 0xbb, 0xce, 0xd9, 0x69, 0x03,
+	0xfc, 0x05, 0x9d, 0x18, 0x1d, 0xf3, 0xa8, 0xaf, 0xbf, 0x6c, 0x2c, 0xb5, 0x8f, 0xcf, 0xaf, 0x14,
+	0x70, 0x71, 0xa5, 0x80, 0x9f, 0x57, 0x0a, 0xf8, 0x74, 0xad, 0x54, 0x2e, 0xae, 0x95, 0xca, 0xf7,
+	0x6b, 0xa5, 0xf2, 0x5e, 0x75, 0x28, 0x1f, 0x4d, 0x06, 0xea, 0x90, 0x79, 0xda, 0xb3, 0xb8, 0x9b,
+	0xf6, 0xad, 0xe5, 0x69, 0x7d, 0x3a, 0xdd, 0xd7, 0xe2, 0xec, 0x5a, 0xe2, 0xb3, 0x80, 0x44, 0x03,
+	0x49, 0xdc, 0x29, 0x07, 0x7f, 0x02, 0x00, 0x00, 0xff, 0xff, 0xb2, 0xdf, 0x35, 0x8f, 0xb7, 0x04,
+	0x00, 0x00,
 }
 
 func (this *ValidatorStake) Equal(that interface{}) bool {
@@ -201,6 +385,24 @@ func (this *ValidatorStake) Equal(that interface{}) bool {
 	if !this.Landed.Equal(that1.Landed) {
 		return false
 	}
+	if this.PolygonNonce != that1.PolygonNonce {
+		return false
+	}
+	if this.Registration != that1.Registration {
+		return false
+	}
+	if this.PendingExitNonce != that1.PendingExitNonce {
+		return false
+	}
+	if !bytes.Equal(this.PendingSignerPubKey, that1.PendingSignerPubKey) {
+		return false
+	}
+	if this.PendingSignerNonce != that1.PendingSignerNonce {
+		return false
+	}
+	if this.Exited != that1.Exited {
+		return false
+	}
 	return true
 }
 func (this *Params) Equal(that interface{}) bool {
@@ -225,6 +427,12 @@ func (this *Params) Equal(that interface{}) bool {
 	if this.ParticipationReportBlocks != that1.ParticipationReportBlocks {
 		return false
 	}
+	if this.MaxValidators != that1.MaxValidators {
+		return false
+	}
+	if this.PolygonValidatorIdStart != that1.PolygonValidatorIdStart {
+		return false
+	}
 	return true
 }
 func (m *ValidatorStake) Marshal() (dAtA []byte, err error) {
@@ -247,6 +455,43 @@ func (m *ValidatorStake) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.Exited {
+		i--
+		if m.Exited {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x58
+	}
+	if m.PendingSignerNonce != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.PendingSignerNonce))
+		i--
+		dAtA[i] = 0x50
+	}
+	if len(m.PendingSignerPubKey) > 0 {
+		i -= len(m.PendingSignerPubKey)
+		copy(dAtA[i:], m.PendingSignerPubKey)
+		i = encodeVarintNativeStaking(dAtA, i, uint64(len(m.PendingSignerPubKey)))
+		i--
+		dAtA[i] = 0x4a
+	}
+	if m.PendingExitNonce != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.PendingExitNonce))
+		i--
+		dAtA[i] = 0x40
+	}
+	if m.Registration != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.Registration))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.PolygonNonce != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.PolygonNonce))
+		i--
+		dAtA[i] = 0x30
+	}
 	{
 		size := m.Landed.Size()
 		i -= size
@@ -315,8 +560,53 @@ func (m *Params) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.PolygonValidatorIdStart != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.PolygonValidatorIdStart))
+		i--
+		dAtA[i] = 0x18
+	}
+	if m.MaxValidators != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.MaxValidators))
+		i--
+		dAtA[i] = 0x10
+	}
 	if m.ParticipationReportBlocks != 0 {
 		i = encodeVarintNativeStaking(dAtA, i, uint64(m.ParticipationReportBlocks))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *PendingValidator) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *PendingValidator) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *PendingValidator) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.PubKey) > 0 {
+		i -= len(m.PubKey)
+		copy(dAtA[i:], m.PubKey)
+		i = encodeVarintNativeStaking(dAtA, i, uint64(len(m.PubKey)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.ValId != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.ValId))
 		i--
 		dAtA[i] = 0x8
 	}
@@ -351,6 +641,25 @@ func (m *ValidatorStake) Size() (n int) {
 	n += 1 + l + sovNativeStaking(uint64(l))
 	l = m.Landed.Size()
 	n += 1 + l + sovNativeStaking(uint64(l))
+	if m.PolygonNonce != 0 {
+		n += 1 + sovNativeStaking(uint64(m.PolygonNonce))
+	}
+	if m.Registration != 0 {
+		n += 1 + sovNativeStaking(uint64(m.Registration))
+	}
+	if m.PendingExitNonce != 0 {
+		n += 1 + sovNativeStaking(uint64(m.PendingExitNonce))
+	}
+	l = len(m.PendingSignerPubKey)
+	if l > 0 {
+		n += 1 + l + sovNativeStaking(uint64(l))
+	}
+	if m.PendingSignerNonce != 0 {
+		n += 1 + sovNativeStaking(uint64(m.PendingSignerNonce))
+	}
+	if m.Exited {
+		n += 2
+	}
 	return n
 }
 
@@ -362,6 +671,28 @@ func (m *Params) Size() (n int) {
 	_ = l
 	if m.ParticipationReportBlocks != 0 {
 		n += 1 + sovNativeStaking(uint64(m.ParticipationReportBlocks))
+	}
+	if m.MaxValidators != 0 {
+		n += 1 + sovNativeStaking(uint64(m.MaxValidators))
+	}
+	if m.PolygonValidatorIdStart != 0 {
+		n += 1 + sovNativeStaking(uint64(m.PolygonValidatorIdStart))
+	}
+	return n
+}
+
+func (m *PendingValidator) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.ValId != 0 {
+		n += 1 + sovNativeStaking(uint64(m.ValId))
+	}
+	l = len(m.PubKey)
+	if l > 0 {
+		n += 1 + l + sovNativeStaking(uint64(l))
 	}
 	return n
 }
@@ -556,6 +887,136 @@ func (m *ValidatorStake) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PolygonNonce", wireType)
+			}
+			m.PolygonNonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PolygonNonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Registration", wireType)
+			}
+			m.Registration = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Registration |= Registration(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 8:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PendingExitNonce", wireType)
+			}
+			m.PendingExitNonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PendingExitNonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 9:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PendingSignerPubKey", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.PendingSignerPubKey = append(m.PendingSignerPubKey[:0], dAtA[iNdEx:postIndex]...)
+			if m.PendingSignerPubKey == nil {
+				m.PendingSignerPubKey = []byte{}
+			}
+			iNdEx = postIndex
+		case 10:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PendingSignerNonce", wireType)
+			}
+			m.PendingSignerNonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PendingSignerNonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 11:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Exited", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Exited = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := skipNativeStaking(dAtA[iNdEx:])
@@ -625,6 +1086,147 @@ func (m *Params) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MaxValidators", wireType)
+			}
+			m.MaxValidators = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.MaxValidators |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PolygonValidatorIdStart", wireType)
+			}
+			m.PolygonValidatorIdStart = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PolygonValidatorIdStart |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipNativeStaking(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *PendingValidator) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowNativeStaking
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: PendingValidator: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: PendingValidator: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PubKey", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.PubKey = append(m.PubKey[:0], dAtA[iNdEx:postIndex]...)
+			if m.PubKey == nil {
+				m.PubKey = []byte{}
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipNativeStaking(dAtA[iNdEx:])

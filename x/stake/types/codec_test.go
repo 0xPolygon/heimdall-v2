@@ -40,6 +40,17 @@ func TestRegisterLegacyAminoCodec(t *testing.T) {
 			_, err := cdc.MarshalJSON(msg)
 			require.NoError(t, err)
 		})
+
+		for name, polygonMsg := range map[string]sdk.Msg{
+			"heimdallv2/MsgPolygonValidatorRegister": &types.MsgPolygonValidatorRegister{ValId: 1},
+			"heimdallv2/MsgPolygonStakeUpdate":       &types.MsgPolygonStakeUpdate{ValId: 1},
+			"heimdallv2/MsgPolygonSignerUpdate":      &types.MsgPolygonSignerUpdate{ValId: 1},
+			"heimdallv2/MsgPolygonValidatorExit":     &types.MsgPolygonValidatorExit{ValId: 1},
+		} {
+			bz, err := cdc.MarshalJSON(polygonMsg)
+			require.NoError(t, err)
+			require.Contains(t, string(bz), name)
+		}
 	})
 }
 

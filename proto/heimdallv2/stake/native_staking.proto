@@ -6,6 +6,16 @@ import "gogoproto/gogo.proto";
 
 option go_package = "github.com/0xPolygon/heimdall-v2/x/stake/types";
 
+// Registration is the chain a validator is registered on.
+enum Registration {
+  // Registered on Ethereum, where its key changes and exits happen.
+  REGISTRATION_ETHEREUM = 0;
+  // Registered on Polygon, with an ID from the Polygon range.
+  REGISTRATION_POLYGON = 1;
+  // Registered on Ethereum first and migrated to Polygon, keeping its ID.
+  REGISTRATION_MIGRATED = 2;
+}
+
 // ValidatorStake is where the POL staked with a validator sits. Amounts are in
 // wei. The validator's voting power is the whole POL in ethereum_stake +
 // polygon_stake + (migrated - landed).
@@ -39,6 +49,20 @@ message ValidatorStake {
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (amino.dont_omitempty) = true
   ];
+  // Nonce of the validator's last applied Polygon staking event. 0 if none.
+  uint64 polygon_nonce = 6 [ (amino.dont_omitempty) = true ];
+  // The chain the validator is registered on.
+  Registration registration = 7 [ (amino.dont_omitempty) = true ];
+  // Nonce of an exit on Polygon that is applied but not yet in effect. 0 if
+  // there is none.
+  uint64 pending_exit_nonce = 8 [ (amino.dont_omitempty) = true ];
+  // Uncompressed public key of a signer change on Polygon that is applied but
+  // not yet in effect. Empty if there is none.
+  bytes pending_signer_pub_key = 9 [ (amino.dont_omitempty) = true ];
+  // Nonce of that signer change.
+  uint64 pending_signer_nonce = 10 [ (amino.dont_omitempty) = true ];
+  // Set once an exit on Polygon is in effect.
+  bool exited = 11 [ (amino.dont_omitempty) = true ];
 }
 
 // Params holds the parameters of Polygon-native staking.
@@ -47,4 +71,19 @@ message Params {
   // A participation report is created once the milestones of the open period
   // cover at least this many Bor blocks.
   uint64 participation_report_blocks = 1 [ (amino.dont_omitempty) = true ];
+  // Size of the validator set. A validator registered on Polygon is admitted
+  // only while the set is below it.
+  uint64 max_validators = 2 [ (amino.dont_omitempty) = true ];
+  // First validator ID the Polygon staking contract hands out. IDs below it
+  // belong to validators that registered on Ethereum.
+  uint64 polygon_validator_id_start = 3 [ (amino.dont_omitempty) = true ];
+}
+
+// PendingValidator is a validator registered on Polygon that Heimdall has not
+// admitted to the set yet.
+message PendingValidator {
+  // The validator's ID.
+  uint64 val_id = 1 [ (amino.dont_omitempty) = true ];
+  // Uncompressed public key of the validator's signer.
+  bytes pub_key = 2 [ (amino.dont_omitempty) = true ];
 }

@@ -35,6 +35,16 @@ func ValidatorStakeFromVotingPower(valID uint64, votingPower int64) ValidatorSta
 	return stake
 }
 
+// OnPolygon reports whether the validator's key changes and exits happen on Polygon.
+func (s ValidatorStake) OnPolygon() bool {
+	return s.Registration != Registration_REGISTRATION_ETHEREUM
+}
+
+// Exiting reports whether the validator has exited on Polygon, in effect or not yet.
+func (s ValidatorStake) Exiting() bool {
+	return s.Exited || s.PendingExitNonce != 0
+}
+
 // InTransit returns the POL migrating to Polygon that has not landed.
 func (s ValidatorStake) InTransit() math.Int {
 	return s.Migrated.Sub(s.Landed)

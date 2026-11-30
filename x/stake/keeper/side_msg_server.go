@@ -51,6 +51,8 @@ func (s *sideMsgServer) SideTxHandler(methodName string) sidetxs.SideTxHandler {
 		return s.SideHandleMsgSignerUpdate
 	case validatorExitMethod:
 		return s.SideHandleMsgValidatorExit
+	case polygonRegisterMethod, polygonStakeUpdateMethod, polygonSignerUpdateMethod, polygonExitMethod:
+		return s.SideHandlePolygonStakingMsg
 	default:
 		return nil
 	}
@@ -67,6 +69,8 @@ func (s *sideMsgServer) PostTxHandler(methodName string) sidetxs.PostTxHandler {
 		return s.PostHandleMsgSignerUpdate
 	case validatorExitMethod:
 		return s.PostHandleMsgValidatorExit
+	case polygonRegisterMethod, polygonStakeUpdateMethod, polygonSignerUpdateMethod, polygonExitMethod:
+		return s.PostHandlePolygonStakingMsg
 	default:
 		return nil
 	}

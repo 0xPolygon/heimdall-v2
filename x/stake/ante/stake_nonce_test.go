@@ -23,6 +23,20 @@ func (k nonceKeeper) GetValidatorFromValID(_ context.Context, id uint64) (types.
 	return types.Validator{Nonce: k.nonce}, nil
 }
 
+func (k nonceKeeper) GetValidatorStake(_ context.Context, id uint64) (types.ValidatorStake, error) {
+	if id == 99 {
+		return types.ValidatorStake{}, fmt.Errorf("unreadable stake")
+	}
+	return types.ValidatorStake{PolygonNonce: k.nonce}, nil
+}
+
+// polygonNonceKeeper has no Polygon event applied yet, whatever the Ethereum nonce.
+type polygonNonceKeeper struct{ nonceKeeper }
+
+func (polygonNonceKeeper) GetValidatorStake(context.Context, uint64) (types.ValidatorStake, error) {
+	return types.ValidatorStake{}, nil
+}
+
 type nonceTx struct{ msgs []sdk.Msg }
 
 func (tx nonceTx) GetMsgs() []sdk.Msg                    { return tx.msgs }
@@ -37,6 +51,10 @@ func TestNextStoredStakeNonce(t *testing.T) {
 				&types.MsgStakeUpdate{ValId: 1, Nonce: got},
 				&types.MsgSignerUpdate{ValId: 1, Nonce: got},
 				&types.MsgValidatorExit{ValId: 1, Nonce: got},
+				&types.MsgPolygonValidatorRegister{ValId: 1, Nonce: got},
+				&types.MsgPolygonStakeUpdate{ValId: 1, Nonce: got},
+				&types.MsgPolygonSignerUpdate{ValId: 1, Nonce: got},
+				&types.MsgPolygonValidatorExit{ValId: 1, Nonce: got},
 			} {
 				err := ValidateStakeNonces(context.Background(), nonceKeeper{nonce}, []sdk.Msg{msg})
 				require.Equal(t, nonce == math.MaxUint64 || got > nonce+1, err != nil)
@@ -45,6 +63,13 @@ func TestNextStoredStakeNonce(t *testing.T) {
 	}
 	require.Error(t, ValidateStakeNonces(context.Background(), nonceKeeper{}, []sdk.Msg{&types.MsgStakeUpdate{ValId: 99, Nonce: 1}}))
 	require.Error(t, ValidateStakeNonces(context.Background(), nil, []sdk.Msg{&types.MsgStakeUpdate{ValId: 1, Nonce: 1}}))
+	require.Error(t, ValidateStakeNonces(context.Background(), nonceKeeper{}, []sdk.Msg{&types.MsgPolygonStakeUpdate{ValId: 99, Nonce: 1}}))
+	require.Error(t, ValidateStakeNonces(context.Background(), nil, []sdk.Msg{&types.MsgPolygonStakeUpdate{ValId: 1, Nonce: 1}}))
+
+	// a message that relays an Ethereum event is checked against the Ethereum nonce only
+	polygonAhead := polygonNonceKeeper{nonceKeeper{nonce: 4}}
+	require.NoError(t, ValidateStakeNonces(context.Background(), polygonAhead, []sdk.Msg{&types.MsgStakeUpdate{ValId: 1, Nonce: 5}}))
+	require.Error(t, ValidateStakeNonces(context.Background(), polygonAhead, []sdk.Msg{&types.MsgPolygonStakeUpdate{ValId: 1, Nonce: 5}}))
 }
 
 // The admission gate checks CheckTx against height+1, proposal verification against height, and skips FinalizeBlock.

@@ -29,7 +29,15 @@ func TestParticipationPeriod(t *testing.T) {
 
 func TestParamsValidate(t *testing.T) {
 	require.NoError(t, DefaultParams().Validate())
-	require.ErrorContains(t, Params{}.Validate(), "participation_report_blocks must be positive")
+	for field, zero := range map[string]func(*Params){
+		"participation_report_blocks": func(p *Params) { p.ParticipationReportBlocks = 0 },
+		"max_validators":              func(p *Params) { p.MaxValidators = 0 },
+		"polygon_validator_id_start":  func(p *Params) { p.PolygonValidatorIdStart = 0 },
+	} {
+		params := DefaultParams()
+		zero(&params)
+		require.ErrorContains(t, params.Validate(), field+" must be positive")
+	}
 }
 
 func TestGenesisState_ValidateRecords(t *testing.T) {
@@ -51,7 +59,8 @@ func TestGenesisState_ValidateRecords(t *testing.T) {
 	require.NoError(t, GenesisState{}.Validate())
 	require.NoError(t, statusRecords(1, 2, 3).Validate())
 	require.NoError(t, reports(1, 2).Validate())
-	require.NoError(t, GenesisState{NativeStakingParams: &Params{ParticipationReportBlocks: 1}}.Validate())
+	params := DefaultParams()
+	require.NoError(t, GenesisState{NativeStakingParams: &params}.Validate())
 
 	require.ErrorContains(t, statusRecords(0).Validate(), "validator status record 0 has ID 0")
 	require.ErrorContains(t, statusRecords(2).Validate(), "validator status record 0 has ID 2")

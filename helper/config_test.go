@@ -438,3 +438,18 @@ func TestLocalNativeStakingHeight(t *testing.T) {
 		require.Equal(t, want, localNativeStakingHeight(), "value %q", value)
 	}
 }
+
+func TestLocalPolygonStakingAddress(t *testing.T) {
+	require.Equal(t, DefaultPolygonStakingAddress, localPolygonStakingAddress(), "unset falls back to the prototype's address")
+
+	custom := "0x00000000000000000000000000000000000000Aa"
+	for value, want := range map[string]string{custom: custom, "": DefaultPolygonStakingAddress, "not-an-address": DefaultPolygonStakingAddress} {
+		t.Setenv(PolygonStakingAddressEnv, value)
+		require.Equal(t, want, localPolygonStakingAddress(), "value %q", value)
+	}
+
+	original := GetPolygonStakingAddress()
+	t.Cleanup(func() { SetPolygonStakingAddress(original) })
+	SetPolygonStakingAddress(custom)
+	require.Equal(t, custom, GetPolygonStakingAddress())
+}

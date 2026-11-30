@@ -32,6 +32,8 @@ var (
 	ParticipationReportKey          = []byte{0x2B} // prefix for each participation report, by ID
 	ParticipationPeriodKey          = []byte{0x2C} // key to store the open participation period
 	NativeStakingParamsKey          = []byte{0x2D} // key to store the parameters of Polygon-native staking
+	PendingValidatorKey             = []byte{0x2E} // prefix for each validator registered on Polygon and not admitted yet, by ID
+	PolygonSequenceKey              = []byte{0x2F} // prefix for the sequence of each processed Polygon staking event
 )
 
 type PubKey [65]byte

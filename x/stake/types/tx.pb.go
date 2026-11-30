@@ -556,6 +556,519 @@ func (m *MsgValidatorExitResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgValidatorExitResponse proto.InternalMessageInfo
 
+// MsgPolygonValidatorRegister relays a ValidatorRegistered event of the Polygon
+// staking contract. The validator's stake arrives in its first stake update.
+type MsgPolygonValidatorRegister struct {
+	From  string `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	ValId uint64 `protobuf:"varint,2,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	// Uncompressed public key of the validator's signer.
+	SignerPubKey []byte `protobuf:"bytes,3,opt,name=signer_pub_key,json=signerPubKey,proto3" json:"signer_pub_key,omitempty"`
+	// Bor transaction that carries the event.
+	TxHash   []byte `protobuf:"bytes,4,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
+	LogIndex uint64 `protobuf:"varint,5,opt,name=log_index,json=logIndex,proto3" json:"log_index,omitempty"`
+	// Bor block of the event.
+	BlockNumber uint64 `protobuf:"varint,6,opt,name=block_number,json=blockNumber,proto3" json:"block_number,omitempty"`
+	// The validator's Polygon nonce, separate from its Ethereum nonce.
+	Nonce uint64 `protobuf:"varint,7,opt,name=nonce,proto3" json:"nonce,omitempty"`
+}
+
+func (m *MsgPolygonValidatorRegister) Reset()         { *m = MsgPolygonValidatorRegister{} }
+func (m *MsgPolygonValidatorRegister) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonValidatorRegister) ProtoMessage()    {}
+func (*MsgPolygonValidatorRegister) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{8}
+}
+func (m *MsgPolygonValidatorRegister) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonValidatorRegister) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonValidatorRegister.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonValidatorRegister) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonValidatorRegister.Merge(m, src)
+}
+func (m *MsgPolygonValidatorRegister) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonValidatorRegister) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonValidatorRegister.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonValidatorRegister proto.InternalMessageInfo
+
+func (m *MsgPolygonValidatorRegister) GetFrom() string {
+	if m != nil {
+		return m.From
+	}
+	return ""
+}
+
+func (m *MsgPolygonValidatorRegister) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorRegister) GetSignerPubKey() []byte {
+	if m != nil {
+		return m.SignerPubKey
+	}
+	return nil
+}
+
+func (m *MsgPolygonValidatorRegister) GetTxHash() []byte {
+	if m != nil {
+		return m.TxHash
+	}
+	return nil
+}
+
+func (m *MsgPolygonValidatorRegister) GetLogIndex() uint64 {
+	if m != nil {
+		return m.LogIndex
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorRegister) GetBlockNumber() uint64 {
+	if m != nil {
+		return m.BlockNumber
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorRegister) GetNonce() uint64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+type MsgPolygonValidatorRegisterResponse struct {
+}
+
+func (m *MsgPolygonValidatorRegisterResponse) Reset()         { *m = MsgPolygonValidatorRegisterResponse{} }
+func (m *MsgPolygonValidatorRegisterResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonValidatorRegisterResponse) ProtoMessage()    {}
+func (*MsgPolygonValidatorRegisterResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{9}
+}
+func (m *MsgPolygonValidatorRegisterResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonValidatorRegisterResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonValidatorRegisterResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonValidatorRegisterResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonValidatorRegisterResponse.Merge(m, src)
+}
+func (m *MsgPolygonValidatorRegisterResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonValidatorRegisterResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonValidatorRegisterResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonValidatorRegisterResponse proto.InternalMessageInfo
+
+// MsgPolygonStakeUpdate relays a StakeUpdate event of the Polygon staking
+// contract.
+type MsgPolygonStakeUpdate struct {
+	From  string `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	ValId uint64 `protobuf:"varint,2,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	// POL staked with the validator on Polygon, in wei.
+	Stake cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=stake,proto3,customtype=cosmossdk.io/math.Int" json:"stake"`
+	// Migrated POL that has landed for the validator so far, in wei.
+	Landed      cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=landed,proto3,customtype=cosmossdk.io/math.Int" json:"landed"`
+	TxHash      []byte                `protobuf:"bytes,5,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
+	LogIndex    uint64                `protobuf:"varint,6,opt,name=log_index,json=logIndex,proto3" json:"log_index,omitempty"`
+	BlockNumber uint64                `protobuf:"varint,7,opt,name=block_number,json=blockNumber,proto3" json:"block_number,omitempty"`
+	Nonce       uint64                `protobuf:"varint,8,opt,name=nonce,proto3" json:"nonce,omitempty"`
+}
+
+func (m *MsgPolygonStakeUpdate) Reset()         { *m = MsgPolygonStakeUpdate{} }
+func (m *MsgPolygonStakeUpdate) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonStakeUpdate) ProtoMessage()    {}
+func (*MsgPolygonStakeUpdate) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{10}
+}
+func (m *MsgPolygonStakeUpdate) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonStakeUpdate) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonStakeUpdate.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonStakeUpdate) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonStakeUpdate.Merge(m, src)
+}
+func (m *MsgPolygonStakeUpdate) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonStakeUpdate) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonStakeUpdate.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonStakeUpdate proto.InternalMessageInfo
+
+func (m *MsgPolygonStakeUpdate) GetFrom() string {
+	if m != nil {
+		return m.From
+	}
+	return ""
+}
+
+func (m *MsgPolygonStakeUpdate) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *MsgPolygonStakeUpdate) GetTxHash() []byte {
+	if m != nil {
+		return m.TxHash
+	}
+	return nil
+}
+
+func (m *MsgPolygonStakeUpdate) GetLogIndex() uint64 {
+	if m != nil {
+		return m.LogIndex
+	}
+	return 0
+}
+
+func (m *MsgPolygonStakeUpdate) GetBlockNumber() uint64 {
+	if m != nil {
+		return m.BlockNumber
+	}
+	return 0
+}
+
+func (m *MsgPolygonStakeUpdate) GetNonce() uint64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+type MsgPolygonStakeUpdateResponse struct {
+}
+
+func (m *MsgPolygonStakeUpdateResponse) Reset()         { *m = MsgPolygonStakeUpdateResponse{} }
+func (m *MsgPolygonStakeUpdateResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonStakeUpdateResponse) ProtoMessage()    {}
+func (*MsgPolygonStakeUpdateResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{11}
+}
+func (m *MsgPolygonStakeUpdateResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonStakeUpdateResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonStakeUpdateResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonStakeUpdateResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonStakeUpdateResponse.Merge(m, src)
+}
+func (m *MsgPolygonStakeUpdateResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonStakeUpdateResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonStakeUpdateResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonStakeUpdateResponse proto.InternalMessageInfo
+
+// MsgPolygonSignerUpdate relays a SignerUpdated event of the Polygon staking
+// contract.
+type MsgPolygonSignerUpdate struct {
+	From  string `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	ValId uint64 `protobuf:"varint,2,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	// Uncompressed public key of the validator's new signer.
+	NewSignerPubKey []byte `protobuf:"bytes,3,opt,name=new_signer_pub_key,json=newSignerPubKey,proto3" json:"new_signer_pub_key,omitempty"`
+	TxHash          []byte `protobuf:"bytes,4,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
+	LogIndex        uint64 `protobuf:"varint,5,opt,name=log_index,json=logIndex,proto3" json:"log_index,omitempty"`
+	BlockNumber     uint64 `protobuf:"varint,6,opt,name=block_number,json=blockNumber,proto3" json:"block_number,omitempty"`
+	Nonce           uint64 `protobuf:"varint,7,opt,name=nonce,proto3" json:"nonce,omitempty"`
+}
+
+func (m *MsgPolygonSignerUpdate) Reset()         { *m = MsgPolygonSignerUpdate{} }
+func (m *MsgPolygonSignerUpdate) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonSignerUpdate) ProtoMessage()    {}
+func (*MsgPolygonSignerUpdate) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{12}
+}
+func (m *MsgPolygonSignerUpdate) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonSignerUpdate) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonSignerUpdate.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonSignerUpdate) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonSignerUpdate.Merge(m, src)
+}
+func (m *MsgPolygonSignerUpdate) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonSignerUpdate) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonSignerUpdate.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonSignerUpdate proto.InternalMessageInfo
+
+func (m *MsgPolygonSignerUpdate) GetFrom() string {
+	if m != nil {
+		return m.From
+	}
+	return ""
+}
+
+func (m *MsgPolygonSignerUpdate) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *MsgPolygonSignerUpdate) GetNewSignerPubKey() []byte {
+	if m != nil {
+		return m.NewSignerPubKey
+	}
+	return nil
+}
+
+func (m *MsgPolygonSignerUpdate) GetTxHash() []byte {
+	if m != nil {
+		return m.TxHash
+	}
+	return nil
+}
+
+func (m *MsgPolygonSignerUpdate) GetLogIndex() uint64 {
+	if m != nil {
+		return m.LogIndex
+	}
+	return 0
+}
+
+func (m *MsgPolygonSignerUpdate) GetBlockNumber() uint64 {
+	if m != nil {
+		return m.BlockNumber
+	}
+	return 0
+}
+
+func (m *MsgPolygonSignerUpdate) GetNonce() uint64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+type MsgPolygonSignerUpdateResponse struct {
+}
+
+func (m *MsgPolygonSignerUpdateResponse) Reset()         { *m = MsgPolygonSignerUpdateResponse{} }
+func (m *MsgPolygonSignerUpdateResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonSignerUpdateResponse) ProtoMessage()    {}
+func (*MsgPolygonSignerUpdateResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{13}
+}
+func (m *MsgPolygonSignerUpdateResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonSignerUpdateResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonSignerUpdateResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonSignerUpdateResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonSignerUpdateResponse.Merge(m, src)
+}
+func (m *MsgPolygonSignerUpdateResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonSignerUpdateResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonSignerUpdateResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonSignerUpdateResponse proto.InternalMessageInfo
+
+// MsgPolygonValidatorExit relays a ValidatorExited event of the Polygon staking
+// contract.
+type MsgPolygonValidatorExit struct {
+	From        string `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	ValId       uint64 `protobuf:"varint,2,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	TxHash      []byte `protobuf:"bytes,3,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
+	LogIndex    uint64 `protobuf:"varint,4,opt,name=log_index,json=logIndex,proto3" json:"log_index,omitempty"`
+	BlockNumber uint64 `protobuf:"varint,5,opt,name=block_number,json=blockNumber,proto3" json:"block_number,omitempty"`
+	Nonce       uint64 `protobuf:"varint,6,opt,name=nonce,proto3" json:"nonce,omitempty"`
+}
+
+func (m *MsgPolygonValidatorExit) Reset()         { *m = MsgPolygonValidatorExit{} }
+func (m *MsgPolygonValidatorExit) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonValidatorExit) ProtoMessage()    {}
+func (*MsgPolygonValidatorExit) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{14}
+}
+func (m *MsgPolygonValidatorExit) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonValidatorExit) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonValidatorExit.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonValidatorExit) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonValidatorExit.Merge(m, src)
+}
+func (m *MsgPolygonValidatorExit) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonValidatorExit) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonValidatorExit.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonValidatorExit proto.InternalMessageInfo
+
+func (m *MsgPolygonValidatorExit) GetFrom() string {
+	if m != nil {
+		return m.From
+	}
+	return ""
+}
+
+func (m *MsgPolygonValidatorExit) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorExit) GetTxHash() []byte {
+	if m != nil {
+		return m.TxHash
+	}
+	return nil
+}
+
+func (m *MsgPolygonValidatorExit) GetLogIndex() uint64 {
+	if m != nil {
+		return m.LogIndex
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorExit) GetBlockNumber() uint64 {
+	if m != nil {
+		return m.BlockNumber
+	}
+	return 0
+}
+
+func (m *MsgPolygonValidatorExit) GetNonce() uint64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+type MsgPolygonValidatorExitResponse struct {
+}
+
+func (m *MsgPolygonValidatorExitResponse) Reset()         { *m = MsgPolygonValidatorExitResponse{} }
+func (m *MsgPolygonValidatorExitResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgPolygonValidatorExitResponse) ProtoMessage()    {}
+func (*MsgPolygonValidatorExitResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_26734657616f623d, []int{15}
+}
+func (m *MsgPolygonValidatorExitResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPolygonValidatorExitResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPolygonValidatorExitResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPolygonValidatorExitResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPolygonValidatorExitResponse.Merge(m, src)
+}
+func (m *MsgPolygonValidatorExitResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPolygonValidatorExitResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPolygonValidatorExitResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPolygonValidatorExitResponse proto.InternalMessageInfo
+
 func init() {
 	proto.RegisterType((*MsgValidatorJoin)(nil), "heimdallv2.stake.MsgValidatorJoin")
 	proto.RegisterType((*MsgValidatorJoinResponse)(nil), "heimdallv2.stake.MsgValidatorJoinResponse")
@@ -565,59 +1078,81 @@ func init() {
 	proto.RegisterType((*MsgSignerUpdateResponse)(nil), "heimdallv2.stake.MsgSignerUpdateResponse")
 	proto.RegisterType((*MsgValidatorExit)(nil), "heimdallv2.stake.MsgValidatorExit")
 	proto.RegisterType((*MsgValidatorExitResponse)(nil), "heimdallv2.stake.MsgValidatorExitResponse")
+	proto.RegisterType((*MsgPolygonValidatorRegister)(nil), "heimdallv2.stake.MsgPolygonValidatorRegister")
+	proto.RegisterType((*MsgPolygonValidatorRegisterResponse)(nil), "heimdallv2.stake.MsgPolygonValidatorRegisterResponse")
+	proto.RegisterType((*MsgPolygonStakeUpdate)(nil), "heimdallv2.stake.MsgPolygonStakeUpdate")
+	proto.RegisterType((*MsgPolygonStakeUpdateResponse)(nil), "heimdallv2.stake.MsgPolygonStakeUpdateResponse")
+	proto.RegisterType((*MsgPolygonSignerUpdate)(nil), "heimdallv2.stake.MsgPolygonSignerUpdate")
+	proto.RegisterType((*MsgPolygonSignerUpdateResponse)(nil), "heimdallv2.stake.MsgPolygonSignerUpdateResponse")
+	proto.RegisterType((*MsgPolygonValidatorExit)(nil), "heimdallv2.stake.MsgPolygonValidatorExit")
+	proto.RegisterType((*MsgPolygonValidatorExitResponse)(nil), "heimdallv2.stake.MsgPolygonValidatorExitResponse")
 }
 
 func init() { proto.RegisterFile("heimdallv2/stake/tx.proto", fileDescriptor_26734657616f623d) }
 
 var fileDescriptor_26734657616f623d = []byte{
-	// 737 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xcc, 0x96, 0xcd, 0x6e, 0xd3, 0x4a,
-	0x18, 0x86, 0xe3, 0xfc, 0xb5, 0x99, 0xe6, 0xf4, 0x67, 0xd4, 0x73, 0xea, 0xe6, 0x9c, 0x93, 0xa4,
-	0x5e, 0x85, 0xa0, 0xda, 0x6d, 0xf8, 0x93, 0xba, 0x6b, 0xa5, 0x4a, 0x2d, 0xa8, 0xa8, 0x6a, 0x05,
-	0x12, 0x08, 0xc9, 0x9a, 0xc4, 0x83, 0x63, 0xc5, 0x9e, 0x89, 0x32, 0x93, 0x34, 0xd9, 0x21, 0x36,
-	0x20, 0x56, 0x5c, 0x42, 0x97, 0x2c, 0xbb, 0xe0, 0x0a, 0x58, 0x75, 0x59, 0xb1, 0x02, 0x24, 0x2a,
-	0xd4, 0x4a, 0x94, 0xcb, 0x40, 0xb6, 0x93, 0x74, 0x62, 0x0c, 0xae, 0x50, 0x11, 0x6c, 0x92, 0xf8,
-	0x7b, 0xdf, 0xf1, 0x8c, 0xde, 0xe7, 0xcb, 0x67, 0x83, 0xf9, 0x3a, 0xb6, 0x1c, 0x03, 0xd9, 0x76,
-	0xa7, 0xa2, 0x31, 0x8e, 0x1a, 0x58, 0xe3, 0x5d, 0xb5, 0xd9, 0xa2, 0x9c, 0xc2, 0xe9, 0x73, 0x49,
-	0xf5, 0xa4, 0xdc, 0xac, 0x49, 0x4d, 0xea, 0x89, 0x9a, 0xfb, 0xcb, 0xf7, 0xe5, 0xe6, 0x6b, 0x94,
-	0x39, 0x94, 0xe9, 0xbe, 0xe0, 0x5f, 0xf4, 0xa5, 0x39, 0xff, 0x4a, 0x73, 0x98, 0xa9, 0x75, 0x96,
-	0xdd, 0xaf, 0xbe, 0x30, 0x83, 0x1c, 0x8b, 0x50, 0xcd, 0xfb, 0xf4, 0x4b, 0xca, 0x9b, 0x04, 0x98,
-	0xde, 0x62, 0xe6, 0x7d, 0x64, 0x5b, 0x06, 0xe2, 0xb4, 0x75, 0x9b, 0x5a, 0x04, 0x2e, 0x83, 0xe4,
-	0xe3, 0x16, 0x75, 0x64, 0xa9, 0x28, 0x95, 0x32, 0x6b, 0xff, 0xbf, 0x7d, 0xbd, 0x38, 0xdb, 0xdf,
-	0x60, 0xd5, 0x30, 0x5a, 0x98, 0xb1, 0x5d, 0xde, 0xb2, 0x88, 0xf9, 0xea, 0xec, 0xa0, 0x2c, 0xed,
-	0x78, 0x56, 0xf8, 0x1f, 0x48, 0x77, 0x90, 0xad, 0x5b, 0x86, 0x1c, 0x2f, 0x4a, 0xa5, 0xe4, 0x5a,
-	0xca, 0x17, 0x53, 0x1d, 0x64, 0x6f, 0x1a, 0x70, 0x09, 0x4c, 0xa3, 0x1a, 0xb7, 0x3a, 0x88, 0x5b,
-	0x94, 0xe8, 0xb8, 0x49, 0x6b, 0x75, 0x39, 0x21, 0xfa, 0xa6, 0xce, 0xe5, 0x75, 0x57, 0x85, 0x2b,
-	0x20, 0x8d, 0x1c, 0xda, 0x26, 0x5c, 0x4e, 0x7a, 0x87, 0x50, 0x0e, 0x8f, 0x0b, 0xb1, 0x0f, 0xc7,
-	0x85, 0xbf, 0xfd, 0x83, 0x30, 0xa3, 0xa1, 0x5a, 0x54, 0x73, 0x10, 0xaf, 0xab, 0x9b, 0x84, 0xfb,
-	0x37, 0xe9, 0xaf, 0x80, 0x57, 0xc1, 0x24, 0xb3, 0x4c, 0x82, 0x5b, 0x7a, 0xb3, 0x5d, 0xd5, 0x1b,
-	0xb8, 0x27, 0xa7, 0x8a, 0x52, 0x29, 0x3b, 0xd8, 0x2b, 0xeb, 0x8b, 0xdb, 0xed, 0xea, 0x1d, 0xdc,
-	0x83, 0x79, 0x30, 0xc6, 0xbb, 0x7a, 0x1d, 0xb1, 0xba, 0x9c, 0x16, 0x5d, 0x69, 0xde, 0xdd, 0x40,
-	0xac, 0x0e, 0x15, 0x90, 0xb1, 0xa9, 0xa9, 0x5b, 0xc4, 0xc0, 0x5d, 0x79, 0x4c, 0x3c, 0xf3, 0xb8,
-	0x4d, 0xcd, 0x4d, 0xb7, 0x0c, 0x4b, 0x20, 0x5b, 0xb5, 0x69, 0xad, 0xa1, 0x93, 0xb6, 0x53, 0xc5,
-	0x2d, 0x79, 0x5c, 0xb4, 0x4d, 0x78, 0xd2, 0x5d, 0x4f, 0x81, 0xff, 0x82, 0x14, 0xa1, 0xa4, 0x86,
-	0xe5, 0xcc, 0x48, 0x4a, 0x5e, 0x6d, 0xe5, 0xd6, 0xf3, 0xfd, 0x82, 0xf4, 0x65, 0xbf, 0x10, 0x7b,
-	0x7a, 0x76, 0x50, 0xf6, 0x62, 0x7d, 0x71, 0x76, 0x50, 0x5e, 0xf8, 0xa6, 0x57, 0x82, 0xbc, 0x94,
-	0x1c, 0x90, 0x83, 0xb5, 0x1d, 0xcc, 0x9a, 0x94, 0x30, 0xac, 0x7c, 0x8e, 0x83, 0xc9, 0x2d, 0x66,
-	0xee, 0xba, 0x2b, 0xef, 0x35, 0x0d, 0xc4, 0xf1, 0xe5, 0xe3, 0x5d, 0x05, 0x80, 0xe0, 0x3d, 0xbd,
-	0x0f, 0x2c, 0x71, 0x61, 0x60, 0x19, 0x82, 0xf7, 0x56, 0x7d, 0x66, 0x02, 0x86, 0x64, 0x24, 0x86,
-	0xd4, 0xc5, 0x30, 0xa4, 0xa3, 0x31, 0x8c, 0x85, 0x60, 0xb8, 0x11, 0x8a, 0xa1, 0x10, 0x86, 0x41,
-	0x48, 0x55, 0x91, 0xc1, 0x3f, 0xa3, 0x95, 0x21, 0x82, 0xf7, 0x71, 0x30, 0xe5, 0x4a, 0x5e, 0xdb,
-	0xfd, 0x2a, 0x06, 0x15, 0x00, 0x5d, 0x06, 0x81, 0xc6, 0x4f, 0x88, 0x59, 0x4e, 0x11, 0xbc, 0xb7,
-	0xfb, 0x9d, 0xde, 0xff, 0xdd, 0xa1, 0xdf, 0x0c, 0x0d, 0xbd, 0x18, 0x1a, 0xba, 0x90, 0xa3, 0x32,
-	0x0f, 0xe6, 0x02, 0xa5, 0x61, 0xec, 0x1f, 0xe3, 0xa3, 0xa3, 0x6d, 0xbd, 0x6b, 0xf1, 0xcb, 0xcf,
-	0xfd, 0x3a, 0x80, 0x06, 0xfe, 0xf1, 0x70, 0x9b, 0x11, 0x0d, 0xfe, 0x78, 0xfb, 0x83, 0x92, 0xff,
-	0x99, 0xa9, 0xe3, 0x46, 0x19, 0x9c, 0x3a, 0x6e, 0x6d, 0x90, 0x7d, 0xe5, 0x59, 0x02, 0x24, 0xb6,
-	0x98, 0x09, 0x75, 0xf0, 0xd7, 0xe8, 0xa3, 0x45, 0x51, 0x83, 0xcf, 0x37, 0x35, 0x38, 0xba, 0x72,
-	0xe5, 0x68, 0xcf, 0x60, 0x23, 0xf8, 0x00, 0x4c, 0x88, 0xa3, 0xad, 0x18, 0xba, 0x54, 0x70, 0xe4,
-	0x4a, 0x51, 0x8e, 0xe1, 0xad, 0x1f, 0x81, 0xec, 0xc8, 0x5f, 0x76, 0x21, 0x7c, 0xa5, 0x60, 0xc9,
-	0x5d, 0x89, 0xb4, 0x0c, 0xef, 0x2e, 0x26, 0xe3, 0x75, 0x66, 0x44, 0x32, 0xae, 0x27, 0x2a, 0x19,
-	0x11, 0x41, 0x2e, 0xf5, 0xc4, 0xa5, 0xbc, 0xb6, 0x71, 0x78, 0x92, 0x97, 0x8e, 0x4e, 0xf2, 0xd2,
-	0xa7, 0x93, 0xbc, 0xf4, 0xf2, 0x34, 0x1f, 0x3b, 0x3a, 0xcd, 0xc7, 0xde, 0x9d, 0xe6, 0x63, 0x0f,
-	0x55, 0xd3, 0xe2, 0xf5, 0x76, 0x55, 0xad, 0x51, 0x47, 0x5b, 0xea, 0x6e, 0x53, 0xbb, 0x67, 0x52,
-	0xa2, 0x0d, 0x36, 0x58, 0xec, 0x54, 0xb4, 0xee, 0xe0, 0xe5, 0xa4, 0xd7, 0xc4, 0xac, 0x9a, 0xf6,
-	0xde, 0x18, 0xae, 0x7d, 0x0d, 0x00, 0x00, 0xff, 0xff, 0x75, 0xe4, 0x3c, 0x19, 0xbd, 0x08, 0x00,
-	0x00,
+	// 975 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xec, 0x98, 0x4f, 0x6f, 0x1b, 0x45,
+	0x18, 0xc6, 0xb3, 0xb6, 0x77, 0x93, 0xbc, 0x0d, 0x4d, 0xba, 0xa4, 0x74, 0xe3, 0x52, 0xdb, 0x59,
+	0x04, 0xb8, 0x41, 0xf1, 0x26, 0x81, 0x42, 0x55, 0x71, 0x49, 0xa4, 0x4a, 0x0d, 0x28, 0xa8, 0x4a,
+	0x04, 0x12, 0x08, 0x69, 0xb5, 0xf6, 0x0e, 0xeb, 0x55, 0x76, 0x67, 0x8c, 0x67, 0xec, 0x38, 0xb7,
+	0x8a, 0x13, 0xe2, 0xc4, 0x47, 0x28, 0x37, 0x6e, 0xe4, 0xc0, 0x27, 0xe0, 0xd4, 0x63, 0xc5, 0x09,
+	0x90, 0xa8, 0x20, 0x41, 0x84, 0x8f, 0x81, 0x76, 0xd6, 0xde, 0x8c, 0xdd, 0x89, 0x77, 0x53, 0x12,
+	0x95, 0x43, 0x2f, 0x49, 0x3c, 0xcf, 0x33, 0x7f, 0xf4, 0x7b, 0x66, 0xdf, 0x37, 0x5e, 0x58, 0x68,
+	0x22, 0x3f, 0x74, 0x9d, 0x20, 0xe8, 0xae, 0x59, 0x94, 0x39, 0xbb, 0xc8, 0x62, 0xbd, 0x5a, 0xab,
+	0x4d, 0x18, 0xd1, 0xe7, 0x4e, 0xa4, 0x1a, 0x97, 0x8a, 0xf3, 0x1e, 0xf1, 0x08, 0x17, 0xad, 0xe8,
+	0xaf, 0xd8, 0x57, 0x5c, 0x68, 0x10, 0x1a, 0x12, 0x6a, 0xc7, 0x42, 0xfc, 0xa1, 0x2f, 0x5d, 0x8b,
+	0x3f, 0x59, 0x21, 0xf5, 0xac, 0xee, 0x6a, 0xf4, 0xab, 0x2f, 0x5c, 0x71, 0x42, 0x1f, 0x13, 0x8b,
+	0xff, 0x8c, 0x87, 0xcc, 0x9f, 0xf2, 0x30, 0xb7, 0x45, 0xbd, 0x4f, 0x9c, 0xc0, 0x77, 0x1d, 0x46,
+	0xda, 0x1f, 0x10, 0x1f, 0xeb, 0xab, 0x50, 0xf8, 0xa2, 0x4d, 0x42, 0x43, 0xa9, 0x28, 0xd5, 0xe9,
+	0x8d, 0x1b, 0x3f, 0xff, 0xb8, 0x3c, 0xdf, 0xdf, 0x60, 0xdd, 0x75, 0xdb, 0x88, 0xd2, 0x1d, 0xd6,
+	0xf6, 0xb1, 0xf7, 0xfd, 0xf1, 0xc1, 0x92, 0xb2, 0xcd, 0xad, 0xfa, 0xab, 0xa0, 0x75, 0x9d, 0xc0,
+	0xf6, 0x5d, 0x23, 0x57, 0x51, 0xaa, 0x85, 0x0d, 0x35, 0x16, 0xd5, 0xae, 0x13, 0x6c, 0xba, 0xfa,
+	0x0a, 0xcc, 0x39, 0x0d, 0xe6, 0x77, 0x1d, 0xe6, 0x13, 0x6c, 0xa3, 0x16, 0x69, 0x34, 0x8d, 0xbc,
+	0xe8, 0x9b, 0x3d, 0x91, 0xef, 0x46, 0xaa, 0x7e, 0x07, 0x34, 0x27, 0x24, 0x1d, 0xcc, 0x8c, 0x02,
+	0x3f, 0x84, 0xf9, 0xe8, 0x49, 0x79, 0xe2, 0xb7, 0x27, 0xe5, 0xab, 0xf1, 0x41, 0xa8, 0xbb, 0x5b,
+	0xf3, 0x89, 0x15, 0x3a, 0xac, 0x59, 0xdb, 0xc4, 0x2c, 0x5e, 0xa4, 0x3f, 0x43, 0x7f, 0x0b, 0x2e,
+	0x53, 0xdf, 0xc3, 0xa8, 0x6d, 0xb7, 0x3a, 0x75, 0x7b, 0x17, 0xed, 0x1b, 0x6a, 0x45, 0xa9, 0xce,
+	0x0c, 0xf6, 0x9a, 0x89, 0xc5, 0xfb, 0x9d, 0xfa, 0x87, 0x68, 0x5f, 0x2f, 0xc1, 0x24, 0xeb, 0xd9,
+	0x4d, 0x87, 0x36, 0x0d, 0x4d, 0x74, 0x69, 0xac, 0x77, 0xcf, 0xa1, 0x4d, 0xdd, 0x84, 0xe9, 0x80,
+	0x78, 0xb6, 0x8f, 0x5d, 0xd4, 0x33, 0x26, 0xc5, 0x33, 0x4f, 0x05, 0xc4, 0xdb, 0x8c, 0x86, 0xf5,
+	0x2a, 0xcc, 0xd4, 0x03, 0xd2, 0xd8, 0xb5, 0x71, 0x27, 0xac, 0xa3, 0xb6, 0x31, 0x25, 0xda, 0x2e,
+	0x71, 0xe9, 0x23, 0xae, 0xe8, 0xd7, 0x41, 0xc5, 0x04, 0x37, 0x90, 0x31, 0x3d, 0x44, 0x89, 0x8f,
+	0xdd, 0x79, 0xef, 0xeb, 0x87, 0x65, 0xe5, 0x9f, 0x87, 0xe5, 0x89, 0xaf, 0x8e, 0x0f, 0x96, 0x38,
+	0xd6, 0x6f, 0x8e, 0x0f, 0x96, 0x16, 0x9f, 0xba, 0x2b, 0xa3, 0x79, 0x99, 0x45, 0x30, 0x46, 0xc7,
+	0xb6, 0x11, 0x6d, 0x11, 0x4c, 0x91, 0xf9, 0x77, 0x0e, 0x2e, 0x6f, 0x51, 0x6f, 0x27, 0x9a, 0xf9,
+	0x71, 0xcb, 0x75, 0x18, 0x3a, 0xff, 0x78, 0xd7, 0x01, 0x30, 0xda, 0xb3, 0xfb, 0x81, 0xe5, 0x33,
+	0x07, 0x36, 0x8d, 0xd1, 0xde, 0x7a, 0x9c, 0x99, 0x10, 0x43, 0x21, 0x35, 0x06, 0x35, 0x5b, 0x0c,
+	0x5a, 0x7a, 0x0c, 0x93, 0x92, 0x18, 0x6e, 0x49, 0x63, 0x28, 0xcb, 0x62, 0x10, 0xa8, 0x9a, 0x06,
+	0xbc, 0x32, 0x3c, 0x92, 0x44, 0xf0, 0x6b, 0x0e, 0x66, 0x23, 0x89, 0x5f, 0xbb, 0x8b, 0xca, 0x60,
+	0x0d, 0xf4, 0x28, 0x83, 0x91, 0x8b, 0x9f, 0x17, 0x59, 0xce, 0x62, 0xb4, 0xb7, 0x73, 0xca, 0xdd,
+	0x7f, 0xde, 0xd0, 0xdf, 0x95, 0x42, 0xaf, 0x48, 0xa1, 0x0b, 0x1c, 0xcd, 0x05, 0xb8, 0x36, 0x32,
+	0x94, 0x60, 0xff, 0x3d, 0x37, 0x5c, 0xda, 0xee, 0xf6, 0x7c, 0x76, 0xfe, 0xdc, 0xdf, 0x01, 0xdd,
+	0x45, 0xe3, 0x8b, 0xdb, 0x15, 0xd1, 0x10, 0x97, 0xb7, 0xff, 0x11, 0xf9, 0x67, 0xa9, 0x3a, 0x11,
+	0xca, 0xd1, 0xaa, 0x13, 0x8d, 0x25, 0xec, 0xff, 0xca, 0xc1, 0xf5, 0x2d, 0xea, 0xdd, 0x27, 0xc1,
+	0xbe, 0x47, 0x70, 0xe2, 0xd9, 0x46, 0x9e, 0x4f, 0x19, 0x6a, 0x9f, 0x7f, 0x0c, 0x4f, 0xd7, 0xfc,
+	0x7c, 0xa6, 0x9a, 0xff, 0xbc, 0xe9, 0xbf, 0x2f, 0xa5, 0xff, 0x86, 0x40, 0x7f, 0x0c, 0x46, 0xf3,
+	0x75, 0x78, 0x6d, 0x8c, 0x9c, 0xa4, 0xf1, 0x5d, 0x1e, 0xae, 0x9e, 0xf8, 0x2e, 0xb4, 0x15, 0xdc,
+	0x06, 0x95, 0x5f, 0x97, 0x33, 0x74, 0x81, 0x78, 0x42, 0xd4, 0xf1, 0x03, 0x07, 0xbb, 0xc8, 0x3d,
+	0x4b, 0xc7, 0x8f, 0x67, 0x88, 0x81, 0xaa, 0xa9, 0x81, 0x6a, 0xd9, 0x02, 0x9d, 0x4c, 0x0f, 0x74,
+	0xea, 0x99, 0x0a, 0x99, 0x34, 0x09, 0xb3, 0x0c, 0x37, 0xa4, 0x42, 0x12, 0xe2, 0x9f, 0x39, 0xde,
+	0x60, 0x06, 0x8e, 0x17, 0xcd, 0xe4, 0xbf, 0x94, 0x34, 0x39, 0x48, 0xb3, 0x02, 0x25, 0xb9, 0x92,
+	0xa4, 0xf0, 0x43, 0x8e, 0x37, 0x9c, 0xd1, 0x47, 0xee, 0x62, 0x7a, 0x8b, 0x80, 0x34, 0x9f, 0x8a,
+	0xb4, 0x90, 0x0d, 0xa9, 0x9a, 0x8e, 0x54, 0x93, 0x20, 0xbd, 0x2d, 0x45, 0x6a, 0x8e, 0xaf, 0x53,
+	0xbc, 0x4d, 0x2c, 0x42, 0xf9, 0x14, 0x69, 0x00, 0x75, 0xed, 0x48, 0x83, 0xfc, 0x16, 0xf5, 0x74,
+	0x1b, 0x5e, 0x1a, 0xfe, 0x22, 0x62, 0xd6, 0x46, 0xbf, 0x0d, 0xd5, 0x46, 0xff, 0xd1, 0x2d, 0x2e,
+	0xa5, 0x7b, 0x06, 0x1b, 0xe9, 0x9f, 0xc2, 0x25, 0xb1, 0xfa, 0x55, 0xa4, 0x53, 0x05, 0x47, 0xb1,
+	0x9a, 0xe6, 0x48, 0x96, 0xfe, 0x1c, 0x66, 0x86, 0x9e, 0xc9, 0x45, 0xf9, 0x4c, 0xc1, 0x52, 0xbc,
+	0x99, 0x6a, 0x49, 0x56, 0x17, 0xc9, 0xf0, 0xbb, 0x96, 0x42, 0x26, 0xf2, 0xa4, 0x91, 0x11, 0x23,
+	0xd0, 0x1f, 0x28, 0x60, 0x9c, 0xda, 0xad, 0x97, 0xa5, 0x0b, 0x9d, 0x66, 0x2f, 0xde, 0x3a, 0x93,
+	0x3d, 0x39, 0x02, 0x06, 0x5d, 0xd2, 0xa1, 0xde, 0x1c, 0xb7, 0x98, 0x18, 0x95, 0x95, 0xd1, 0x98,
+	0xec, 0xf7, 0x25, 0xbc, 0x2c, 0x2b, 0xa6, 0xd5, 0xb1, 0xeb, 0x88, 0xf9, 0xad, 0x64, 0x75, 0x26,
+	0x5b, 0x32, 0x98, 0x97, 0x56, 0x8e, 0x9b, 0x99, 0x88, 0xf1, 0x50, 0x57, 0x33, 0x5b, 0x07, 0xbb,
+	0x16, 0xd5, 0x07, 0xd1, 0x93, 0xbc, 0x71, 0xef, 0xd1, 0x61, 0x49, 0x79, 0x7c, 0x58, 0x52, 0xfe,
+	0x38, 0x2c, 0x29, 0xdf, 0x1e, 0x95, 0x26, 0x1e, 0x1f, 0x95, 0x26, 0x7e, 0x39, 0x2a, 0x4d, 0x7c,
+	0x56, 0xf3, 0x7c, 0xd6, 0xec, 0xd4, 0x6b, 0x0d, 0x12, 0x5a, 0x2b, 0xbd, 0xfe, 0x5a, 0xd6, 0x60,
+	0x9f, 0xe5, 0xee, 0x9a, 0xd5, 0x1b, 0xbc, 0xa6, 0xd8, 0x6f, 0x21, 0x5a, 0xd7, 0xf8, 0xbb, 0x83,
+	0xb7, 0xff, 0x0d, 0x00, 0x00, 0xff, 0xff, 0xc1, 0x36, 0x72, 0x7e, 0xc7, 0x10, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -640,6 +1175,18 @@ type MsgClient interface {
 	SignerUpdate(ctx context.Context, in *MsgSignerUpdate, opts ...grpc.CallOption) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(ctx context.Context, in *MsgValidatorExit, opts ...grpc.CallOption) (*MsgValidatorExitResponse, error)
+	// PolygonValidatorRegister defines a method for a validator registering on
+	// the Polygon staking contract.
+	PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error)
+	// PolygonStakeUpdate defines a method for updating a validator's stake on
+	// the Polygon staking contract.
+	PolygonStakeUpdate(ctx context.Context, in *MsgPolygonStakeUpdate, opts ...grpc.CallOption) (*MsgPolygonStakeUpdateResponse, error)
+	// PolygonSignerUpdate defines a method for a validator registered on Polygon
+	// changing its signer.
+	PolygonSignerUpdate(ctx context.Context, in *MsgPolygonSignerUpdate, opts ...grpc.CallOption) (*MsgPolygonSignerUpdateResponse, error)
+	// PolygonValidatorExit defines a method for a validator registered on
+	// Polygon exiting.
+	PolygonValidatorExit(ctx context.Context, in *MsgPolygonValidatorExit, opts ...grpc.CallOption) (*MsgPolygonValidatorExitResponse, error)
 }
 
 type msgClient struct {
@@ -686,6 +1233,42 @@ func (c *msgClient) ValidatorExit(ctx context.Context, in *MsgValidatorExit, opt
 	return out, nil
 }
 
+func (c *msgClient) PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error) {
+	out := new(MsgPolygonValidatorRegisterResponse)
+	err := c.cc.Invoke(ctx, "/heimdallv2.stake.Msg/PolygonValidatorRegister", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonStakeUpdate(ctx context.Context, in *MsgPolygonStakeUpdate, opts ...grpc.CallOption) (*MsgPolygonStakeUpdateResponse, error) {
+	out := new(MsgPolygonStakeUpdateResponse)
+	err := c.cc.Invoke(ctx, "/heimdallv2.stake.Msg/PolygonStakeUpdate", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonSignerUpdate(ctx context.Context, in *MsgPolygonSignerUpdate, opts ...grpc.CallOption) (*MsgPolygonSignerUpdateResponse, error) {
+	out := new(MsgPolygonSignerUpdateResponse)
+	err := c.cc.Invoke(ctx, "/heimdallv2.stake.Msg/PolygonSignerUpdate", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonValidatorExit(ctx context.Context, in *MsgPolygonValidatorExit, opts ...grpc.CallOption) (*MsgPolygonValidatorExitResponse, error) {
+	out := new(MsgPolygonValidatorExitResponse)
+	err := c.cc.Invoke(ctx, "/heimdallv2.stake.Msg/PolygonValidatorExit", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 type MsgServer interface {
 	// ValidatorJoin processes a new validator joining the network.
@@ -696,6 +1279,18 @@ type MsgServer interface {
 	SignerUpdate(context.Context, *MsgSignerUpdate) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(context.Context, *MsgValidatorExit) (*MsgValidatorExitResponse, error)
+	// PolygonValidatorRegister defines a method for a validator registering on
+	// the Polygon staking contract.
+	PolygonValidatorRegister(context.Context, *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error)
+	// PolygonStakeUpdate defines a method for updating a validator's stake on
+	// the Polygon staking contract.
+	PolygonStakeUpdate(context.Context, *MsgPolygonStakeUpdate) (*MsgPolygonStakeUpdateResponse, error)
+	// PolygonSignerUpdate defines a method for a validator registered on Polygon
+	// changing its signer.
+	PolygonSignerUpdate(context.Context, *MsgPolygonSignerUpdate) (*MsgPolygonSignerUpdateResponse, error)
+	// PolygonValidatorExit defines a method for a validator registered on
+	// Polygon exiting.
+	PolygonValidatorExit(context.Context, *MsgPolygonValidatorExit) (*MsgPolygonValidatorExitResponse, error)
 }
 
 // UnimplementedMsgServer can be embedded to have forward compatible implementations.
@@ -713,6 +1308,18 @@ func (*UnimplementedMsgServer) SignerUpdate(ctx context.Context, req *MsgSignerU
 }
 func (*UnimplementedMsgServer) ValidatorExit(ctx context.Context, req *MsgValidatorExit) (*MsgValidatorExitResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidatorExit not implemented")
+}
+func (*UnimplementedMsgServer) PolygonValidatorRegister(ctx context.Context, req *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonValidatorRegister not implemented")
+}
+func (*UnimplementedMsgServer) PolygonStakeUpdate(ctx context.Context, req *MsgPolygonStakeUpdate) (*MsgPolygonStakeUpdateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonStakeUpdate not implemented")
+}
+func (*UnimplementedMsgServer) PolygonSignerUpdate(ctx context.Context, req *MsgPolygonSignerUpdate) (*MsgPolygonSignerUpdateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonSignerUpdate not implemented")
+}
+func (*UnimplementedMsgServer) PolygonValidatorExit(ctx context.Context, req *MsgPolygonValidatorExit) (*MsgPolygonValidatorExitResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonValidatorExit not implemented")
 }
 
 func RegisterMsgServer(s grpc1.Server, srv MsgServer) {
@@ -791,6 +1398,78 @@ func _Msg_ValidatorExit_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_PolygonValidatorRegister_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonValidatorRegister)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonValidatorRegister(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/heimdallv2.stake.Msg/PolygonValidatorRegister",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonValidatorRegister(ctx, req.(*MsgPolygonValidatorRegister))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonStakeUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonStakeUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonStakeUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/heimdallv2.stake.Msg/PolygonStakeUpdate",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonStakeUpdate(ctx, req.(*MsgPolygonStakeUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonSignerUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonSignerUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonSignerUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/heimdallv2.stake.Msg/PolygonSignerUpdate",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonSignerUpdate(ctx, req.(*MsgPolygonSignerUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonValidatorExit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonValidatorExit)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonValidatorExit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/heimdallv2.stake.Msg/PolygonValidatorExit",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonValidatorExit(ctx, req.(*MsgPolygonValidatorExit))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var _Msg_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "heimdallv2.stake.Msg",
 	HandlerType: (*MsgServer)(nil),
@@ -810,6 +1489,22 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidatorExit",
 			Handler:    _Msg_ValidatorExit_Handler,
+		},
+		{
+			MethodName: "PolygonValidatorRegister",
+			Handler:    _Msg_PolygonValidatorRegister_Handler,
+		},
+		{
+			MethodName: "PolygonStakeUpdate",
+			Handler:    _Msg_PolygonStakeUpdate_Handler,
+		},
+		{
+			MethodName: "PolygonSignerUpdate",
+			Handler:    _Msg_PolygonSignerUpdate_Handler,
+		},
+		{
+			MethodName: "PolygonValidatorExit",
+			Handler:    _Msg_PolygonValidatorExit_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -1180,6 +1875,360 @@ func (m *MsgValidatorExitResponse) MarshalToSizedBuffer(dAtA []byte) (int, error
 	return len(dAtA) - i, nil
 }
 
+func (m *MsgPolygonValidatorRegister) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonValidatorRegister) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonValidatorRegister) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Nonce != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.BlockNumber != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.BlockNumber))
+		i--
+		dAtA[i] = 0x30
+	}
+	if m.LogIndex != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.LogIndex))
+		i--
+		dAtA[i] = 0x28
+	}
+	if len(m.TxHash) > 0 {
+		i -= len(m.TxHash)
+		copy(dAtA[i:], m.TxHash)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.TxHash)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.SignerPubKey) > 0 {
+		i -= len(m.SignerPubKey)
+		copy(dAtA[i:], m.SignerPubKey)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.SignerPubKey)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.ValId != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ValId))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.From) > 0 {
+		i -= len(m.From)
+		copy(dAtA[i:], m.From)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.From)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonValidatorRegisterResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonValidatorRegisterResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonValidatorRegisterResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonStakeUpdate) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonStakeUpdate) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonStakeUpdate) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Nonce != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x40
+	}
+	if m.BlockNumber != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.BlockNumber))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.LogIndex != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.LogIndex))
+		i--
+		dAtA[i] = 0x30
+	}
+	if len(m.TxHash) > 0 {
+		i -= len(m.TxHash)
+		copy(dAtA[i:], m.TxHash)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.TxHash)))
+		i--
+		dAtA[i] = 0x2a
+	}
+	{
+		size := m.Landed.Size()
+		i -= size
+		if _, err := m.Landed.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintTx(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	{
+		size := m.Stake.Size()
+		i -= size
+		if _, err := m.Stake.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintTx(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	if m.ValId != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ValId))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.From) > 0 {
+		i -= len(m.From)
+		copy(dAtA[i:], m.From)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.From)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonStakeUpdateResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonStakeUpdateResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonStakeUpdateResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonSignerUpdate) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonSignerUpdate) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonSignerUpdate) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Nonce != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.BlockNumber != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.BlockNumber))
+		i--
+		dAtA[i] = 0x30
+	}
+	if m.LogIndex != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.LogIndex))
+		i--
+		dAtA[i] = 0x28
+	}
+	if len(m.TxHash) > 0 {
+		i -= len(m.TxHash)
+		copy(dAtA[i:], m.TxHash)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.TxHash)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.NewSignerPubKey) > 0 {
+		i -= len(m.NewSignerPubKey)
+		copy(dAtA[i:], m.NewSignerPubKey)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.NewSignerPubKey)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.ValId != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ValId))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.From) > 0 {
+		i -= len(m.From)
+		copy(dAtA[i:], m.From)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.From)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonSignerUpdateResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonSignerUpdateResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonSignerUpdateResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonValidatorExit) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonValidatorExit) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonValidatorExit) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Nonce != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x30
+	}
+	if m.BlockNumber != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.BlockNumber))
+		i--
+		dAtA[i] = 0x28
+	}
+	if m.LogIndex != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.LogIndex))
+		i--
+		dAtA[i] = 0x20
+	}
+	if len(m.TxHash) > 0 {
+		i -= len(m.TxHash)
+		copy(dAtA[i:], m.TxHash)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.TxHash)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.ValId != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ValId))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.From) > 0 {
+		i -= len(m.From)
+		copy(dAtA[i:], m.From)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.From)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPolygonValidatorExitResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPolygonValidatorExitResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPolygonValidatorExitResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintTx(dAtA []byte, offset int, v uint64) int {
 	offset -= sovTx(v)
 	base := offset
@@ -1353,6 +2402,170 @@ func (m *MsgValidatorExit) Size() (n int) {
 }
 
 func (m *MsgValidatorExitResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgPolygonValidatorRegister) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.From)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.ValId != 0 {
+		n += 1 + sovTx(uint64(m.ValId))
+	}
+	l = len(m.SignerPubKey)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.TxHash)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.LogIndex != 0 {
+		n += 1 + sovTx(uint64(m.LogIndex))
+	}
+	if m.BlockNumber != 0 {
+		n += 1 + sovTx(uint64(m.BlockNumber))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovTx(uint64(m.Nonce))
+	}
+	return n
+}
+
+func (m *MsgPolygonValidatorRegisterResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgPolygonStakeUpdate) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.From)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.ValId != 0 {
+		n += 1 + sovTx(uint64(m.ValId))
+	}
+	l = m.Stake.Size()
+	n += 1 + l + sovTx(uint64(l))
+	l = m.Landed.Size()
+	n += 1 + l + sovTx(uint64(l))
+	l = len(m.TxHash)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.LogIndex != 0 {
+		n += 1 + sovTx(uint64(m.LogIndex))
+	}
+	if m.BlockNumber != 0 {
+		n += 1 + sovTx(uint64(m.BlockNumber))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovTx(uint64(m.Nonce))
+	}
+	return n
+}
+
+func (m *MsgPolygonStakeUpdateResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgPolygonSignerUpdate) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.From)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.ValId != 0 {
+		n += 1 + sovTx(uint64(m.ValId))
+	}
+	l = len(m.NewSignerPubKey)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.TxHash)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.LogIndex != 0 {
+		n += 1 + sovTx(uint64(m.LogIndex))
+	}
+	if m.BlockNumber != 0 {
+		n += 1 + sovTx(uint64(m.BlockNumber))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovTx(uint64(m.Nonce))
+	}
+	return n
+}
+
+func (m *MsgPolygonSignerUpdateResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgPolygonValidatorExit) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.From)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.ValId != 0 {
+		n += 1 + sovTx(uint64(m.ValId))
+	}
+	l = len(m.TxHash)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.LogIndex != 0 {
+		n += 1 + sovTx(uint64(m.LogIndex))
+	}
+	if m.BlockNumber != 0 {
+		n += 1 + sovTx(uint64(m.BlockNumber))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovTx(uint64(m.Nonce))
+	}
+	return n
+}
+
+func (m *MsgPolygonValidatorExitResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -2486,6 +3699,1110 @@ func (m *MsgValidatorExitResponse) Unmarshal(dAtA []byte) error {
 		}
 		if fieldNum <= 0 {
 			return fmt.Errorf("proto: MsgValidatorExitResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonValidatorRegister) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonValidatorRegister: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonValidatorRegister: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field From", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.From = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SignerPubKey", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.SignerPubKey = append(m.SignerPubKey[:0], dAtA[iNdEx:postIndex]...)
+			if m.SignerPubKey == nil {
+				m.SignerPubKey = []byte{}
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TxHash", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TxHash = append(m.TxHash[:0], dAtA[iNdEx:postIndex]...)
+			if m.TxHash == nil {
+				m.TxHash = []byte{}
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LogIndex", wireType)
+			}
+			m.LogIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.LogIndex |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BlockNumber", wireType)
+			}
+			m.BlockNumber = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.BlockNumber |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonValidatorRegisterResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonValidatorRegisterResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonValidatorRegisterResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonStakeUpdate) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonStakeUpdate: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonStakeUpdate: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field From", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.From = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Stake", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Stake.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Landed", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Landed.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TxHash", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TxHash = append(m.TxHash[:0], dAtA[iNdEx:postIndex]...)
+			if m.TxHash == nil {
+				m.TxHash = []byte{}
+			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LogIndex", wireType)
+			}
+			m.LogIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.LogIndex |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BlockNumber", wireType)
+			}
+			m.BlockNumber = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.BlockNumber |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 8:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonStakeUpdateResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonStakeUpdateResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonStakeUpdateResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonSignerUpdate) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonSignerUpdate: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonSignerUpdate: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field From", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.From = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NewSignerPubKey", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.NewSignerPubKey = append(m.NewSignerPubKey[:0], dAtA[iNdEx:postIndex]...)
+			if m.NewSignerPubKey == nil {
+				m.NewSignerPubKey = []byte{}
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TxHash", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TxHash = append(m.TxHash[:0], dAtA[iNdEx:postIndex]...)
+			if m.TxHash == nil {
+				m.TxHash = []byte{}
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LogIndex", wireType)
+			}
+			m.LogIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.LogIndex |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BlockNumber", wireType)
+			}
+			m.BlockNumber = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.BlockNumber |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonSignerUpdateResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonSignerUpdateResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonSignerUpdateResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonValidatorExit) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonValidatorExit: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonValidatorExit: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field From", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.From = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TxHash", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TxHash = append(m.TxHash[:0], dAtA[iNdEx:postIndex]...)
+			if m.TxHash == nil {
+				m.TxHash = []byte{}
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LogIndex", wireType)
+			}
+			m.LogIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.LogIndex |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BlockNumber", wireType)
+			}
+			m.BlockNumber = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.BlockNumber |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPolygonValidatorExitResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPolygonValidatorExitResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPolygonValidatorExitResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:

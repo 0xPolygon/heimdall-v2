@@ -341,7 +341,9 @@ func (s *KeeperTestSuite) TestExportImportGenesisKeepsNativeStaking() {
 	s.checkpointKeeper.EXPECT().GetAckCount(gomock.Any()).AnyTimes().Return(uint64(1), nil)
 	_, err := keeper.EndBlocker(ctx.WithBlockHeight(5))
 	require.NoError(err)
-	require.NoError(keeper.SetNativeStakingParams(ctx, types.Params{ParticipationReportBlocks: 10}))
+	params := types.DefaultParams()
+	params.ParticipationReportBlocks = 10
+	require.NoError(keeper.SetNativeStakingParams(ctx, params))
 	require.NoError(keeper.RecordMilestoneVotes(ctx, 100, 109, map[uint64]struct{}{1: {}}))
 	require.NoError(keeper.RecordMilestoneVotes(ctx, 110, 112, map[uint64]struct{}{1: {}}))
 
@@ -350,7 +352,7 @@ func (s *KeeperTestSuite) TestExportImportGenesisKeepsNativeStaking() {
 	require.Len(exported.ValidatorStatusRecords, 1)
 	require.Len(exported.ParticipationReports, 1)
 	require.Equal(&types.ParticipationPeriod{StartBlock: 110, EndBlock: 112, Milestones: 1, Votes: []types.ValidatorVotes{{ValId: 1, MilestonesVoted: 1}}}, exported.ParticipationPeriod)
-	require.Equal(&types.Params{ParticipationReportBlocks: 10}, exported.NativeStakingParams)
+	require.Equal(&params, exported.NativeStakingParams)
 
 	s.SetupTest()
 	s.stakeKeeper.InitGenesis(s.ctx, exported)

@@ -20,6 +20,7 @@ import (
 	addressCodec "github.com/cosmos/cosmos-sdk/codec/address"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/ethereum/go-ethereum/common"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
@@ -329,6 +330,20 @@ var nativeStakingHeight int64 = 0
 // mainnet, Mumbai or Amoy.
 const NativeStakingHeightEnv = "HEIMDALL_NATIVE_STAKING_HEIGHT"
 
+// polygonStakingAddress is the Polygon staking contract, whose events Heimdall reads from Bor
+// from the native staking fork. Empty until a network's contract is deployed, which leaves every
+// Polygon staking event unprocessed. It is set with the fork height, in the binary, so that no
+// message can change which contract decides voting power.
+var polygonStakingAddress string
+
+// PolygonStakingAddressEnv sets the Polygon staking contract of a local/devnet node in place of
+// DefaultPolygonStakingAddress.
+const PolygonStakingAddressEnv = "HEIMDALL_POLYGON_STAKING_ADDRESS"
+
+// DefaultPolygonStakingAddress is the staking contract of a local/devnet node: the address
+// polygon-staking-prototype's deployment always gives it.
+const DefaultPolygonStakingAddress = "0x2825f62686974624Af583e23dDd7C7Fe8F1B12ff"
+
 type ChainManagerAddressMigration struct {
 	PolTokenAddress       string
 	RootChainAddress      string
@@ -600,6 +615,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		karwarHeight = 57006000
 		purleyHeight = 58280000
 		nativeStakingHeight = 0
+		polygonStakingAddress = ""
 	case MumbaiChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -618,6 +634,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		karwarHeight = 0
 		purleyHeight = 0
 		nativeStakingHeight = 0
+		polygonStakingAddress = ""
 	case AmoyChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -636,6 +653,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		karwarHeight = 50020000
 		purleyHeight = 52108000
 		nativeStakingHeight = 0
+		polygonStakingAddress = ""
 	default:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -654,6 +672,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		karwarHeight = 1
 		purleyHeight = 1
 		nativeStakingHeight = localNativeStakingHeight()
+		polygonStakingAddress = localPolygonStakingAddress()
 	}
 }
 
@@ -666,6 +685,16 @@ func localNativeStakingHeight() int64 {
 	}
 
 	return max(height, 0)
+}
+
+// localPolygonStakingAddress reads PolygonStakingAddressEnv, and falls back to the prototype's
+// address when it is unset or not an address.
+func localPolygonStakingAddress() string {
+	if address := os.Getenv(PolygonStakingAddressEnv); common.IsHexAddress(address) {
+		return address
+	}
+
+	return DefaultPolygonStakingAddress
 }
 
 // warnIfBorRPCInaccessible checks if the Bor RPC endpoint is accessible by making a simple call to get the latest block number.
@@ -1149,6 +1178,14 @@ func SetNativeStakingHeight(height int64) {
 
 func GetNativeStakingHeight() int64 {
 	return nativeStakingHeight
+}
+
+func GetPolygonStakingAddress() string {
+	return polygonStakingAddress
+}
+
+func SetPolygonStakingAddress(address string) {
+	polygonStakingAddress = address
 }
 
 func GetChainManagerAddressMigration(blockNum int64) (ChainManagerAddressMigration, bool) {

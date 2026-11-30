@@ -53,6 +53,20 @@ func (s failingStore) Get(key []byte) ([]byte, error) {
 	return s.KVStore.Get(key)
 }
 
+func (s failingStore) Delete(key []byte) error {
+	if s.fail != nil && *s.fail && bytes.HasPrefix(key, s.prefix) {
+		return errors.New("store write failed")
+	}
+	return s.KVStore.Delete(key)
+}
+
+func (s failingStore) Has(key []byte) (bool, error) {
+	if s.failReads != nil && *s.failReads && bytes.HasPrefix(key, s.prefix) {
+		return false, errors.New("store read failed")
+	}
+	return s.KVStore.Has(key)
+}
+
 func (s failingStore) Set(key, value []byte) error {
 	if *s.fail && bytes.HasPrefix(key, s.prefix) {
 		return errors.New("store write failed")

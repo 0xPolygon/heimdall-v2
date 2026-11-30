@@ -370,6 +370,7 @@ func NewHeimdallApp(
 
 	// HV2: stake and checkpoint keepers are circularly dependent. This workaround solves it
 	app.StakeKeeper.SetCheckpointKeeper(app.CheckpointKeeper)
+	app.StakeKeeper.SetMilestoneKeeper(&app.MilestoneKeeper)
 
 	app.ModuleManager = module.NewManager(
 		auth.NewAppModule(appCodec, app.AccountKeeper, nil, app.GetSubspace(authtypes.ModuleName)),

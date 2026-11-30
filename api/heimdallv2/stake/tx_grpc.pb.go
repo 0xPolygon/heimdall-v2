@@ -19,10 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_ValidatorJoin_FullMethodName = "/heimdallv2.stake.Msg/ValidatorJoin"
-	Msg_StakeUpdate_FullMethodName   = "/heimdallv2.stake.Msg/StakeUpdate"
-	Msg_SignerUpdate_FullMethodName  = "/heimdallv2.stake.Msg/SignerUpdate"
-	Msg_ValidatorExit_FullMethodName = "/heimdallv2.stake.Msg/ValidatorExit"
+	Msg_ValidatorJoin_FullMethodName            = "/heimdallv2.stake.Msg/ValidatorJoin"
+	Msg_StakeUpdate_FullMethodName              = "/heimdallv2.stake.Msg/StakeUpdate"
+	Msg_SignerUpdate_FullMethodName             = "/heimdallv2.stake.Msg/SignerUpdate"
+	Msg_ValidatorExit_FullMethodName            = "/heimdallv2.stake.Msg/ValidatorExit"
+	Msg_PolygonValidatorRegister_FullMethodName = "/heimdallv2.stake.Msg/PolygonValidatorRegister"
+	Msg_PolygonStakeUpdate_FullMethodName       = "/heimdallv2.stake.Msg/PolygonStakeUpdate"
+	Msg_PolygonSignerUpdate_FullMethodName      = "/heimdallv2.stake.Msg/PolygonSignerUpdate"
+	Msg_PolygonValidatorExit_FullMethodName     = "/heimdallv2.stake.Msg/PolygonValidatorExit"
 )
 
 // MsgClient is the client API for Msg service.
@@ -37,6 +41,18 @@ type MsgClient interface {
 	SignerUpdate(ctx context.Context, in *MsgSignerUpdate, opts ...grpc.CallOption) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(ctx context.Context, in *MsgValidatorExit, opts ...grpc.CallOption) (*MsgValidatorExitResponse, error)
+	// PolygonValidatorRegister defines a method for a validator registering on
+	// the Polygon staking contract.
+	PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error)
+	// PolygonStakeUpdate defines a method for updating a validator's stake on
+	// the Polygon staking contract.
+	PolygonStakeUpdate(ctx context.Context, in *MsgPolygonStakeUpdate, opts ...grpc.CallOption) (*MsgPolygonStakeUpdateResponse, error)
+	// PolygonSignerUpdate defines a method for a validator registered on Polygon
+	// changing its signer.
+	PolygonSignerUpdate(ctx context.Context, in *MsgPolygonSignerUpdate, opts ...grpc.CallOption) (*MsgPolygonSignerUpdateResponse, error)
+	// PolygonValidatorExit defines a method for a validator registered on
+	// Polygon exiting.
+	PolygonValidatorExit(ctx context.Context, in *MsgPolygonValidatorExit, opts ...grpc.CallOption) (*MsgPolygonValidatorExitResponse, error)
 }
 
 type msgClient struct {
@@ -83,6 +99,42 @@ func (c *msgClient) ValidatorExit(ctx context.Context, in *MsgValidatorExit, opt
 	return out, nil
 }
 
+func (c *msgClient) PolygonValidatorRegister(ctx context.Context, in *MsgPolygonValidatorRegister, opts ...grpc.CallOption) (*MsgPolygonValidatorRegisterResponse, error) {
+	out := new(MsgPolygonValidatorRegisterResponse)
+	err := c.cc.Invoke(ctx, Msg_PolygonValidatorRegister_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonStakeUpdate(ctx context.Context, in *MsgPolygonStakeUpdate, opts ...grpc.CallOption) (*MsgPolygonStakeUpdateResponse, error) {
+	out := new(MsgPolygonStakeUpdateResponse)
+	err := c.cc.Invoke(ctx, Msg_PolygonStakeUpdate_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonSignerUpdate(ctx context.Context, in *MsgPolygonSignerUpdate, opts ...grpc.CallOption) (*MsgPolygonSignerUpdateResponse, error) {
+	out := new(MsgPolygonSignerUpdateResponse)
+	err := c.cc.Invoke(ctx, Msg_PolygonSignerUpdate_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) PolygonValidatorExit(ctx context.Context, in *MsgPolygonValidatorExit, opts ...grpc.CallOption) (*MsgPolygonValidatorExitResponse, error) {
+	out := new(MsgPolygonValidatorExitResponse)
+	err := c.cc.Invoke(ctx, Msg_PolygonValidatorExit_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -95,6 +147,18 @@ type MsgServer interface {
 	SignerUpdate(context.Context, *MsgSignerUpdate) (*MsgSignerUpdateResponse, error)
 	// ValidatorExit processes a validator exiting the network.
 	ValidatorExit(context.Context, *MsgValidatorExit) (*MsgValidatorExitResponse, error)
+	// PolygonValidatorRegister defines a method for a validator registering on
+	// the Polygon staking contract.
+	PolygonValidatorRegister(context.Context, *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error)
+	// PolygonStakeUpdate defines a method for updating a validator's stake on
+	// the Polygon staking contract.
+	PolygonStakeUpdate(context.Context, *MsgPolygonStakeUpdate) (*MsgPolygonStakeUpdateResponse, error)
+	// PolygonSignerUpdate defines a method for a validator registered on Polygon
+	// changing its signer.
+	PolygonSignerUpdate(context.Context, *MsgPolygonSignerUpdate) (*MsgPolygonSignerUpdateResponse, error)
+	// PolygonValidatorExit defines a method for a validator registered on
+	// Polygon exiting.
+	PolygonValidatorExit(context.Context, *MsgPolygonValidatorExit) (*MsgPolygonValidatorExitResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -113,6 +177,18 @@ func (UnimplementedMsgServer) SignerUpdate(context.Context, *MsgSignerUpdate) (*
 }
 func (UnimplementedMsgServer) ValidatorExit(context.Context, *MsgValidatorExit) (*MsgValidatorExitResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidatorExit not implemented")
+}
+func (UnimplementedMsgServer) PolygonValidatorRegister(context.Context, *MsgPolygonValidatorRegister) (*MsgPolygonValidatorRegisterResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonValidatorRegister not implemented")
+}
+func (UnimplementedMsgServer) PolygonStakeUpdate(context.Context, *MsgPolygonStakeUpdate) (*MsgPolygonStakeUpdateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonStakeUpdate not implemented")
+}
+func (UnimplementedMsgServer) PolygonSignerUpdate(context.Context, *MsgPolygonSignerUpdate) (*MsgPolygonSignerUpdateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonSignerUpdate not implemented")
+}
+func (UnimplementedMsgServer) PolygonValidatorExit(context.Context, *MsgPolygonValidatorExit) (*MsgPolygonValidatorExitResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PolygonValidatorExit not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -199,6 +275,78 @@ func _Msg_ValidatorExit_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_PolygonValidatorRegister_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonValidatorRegister)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonValidatorRegister(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_PolygonValidatorRegister_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonValidatorRegister(ctx, req.(*MsgPolygonValidatorRegister))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonStakeUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonStakeUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonStakeUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_PolygonStakeUpdate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonStakeUpdate(ctx, req.(*MsgPolygonStakeUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonSignerUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonSignerUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonSignerUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_PolygonSignerUpdate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonSignerUpdate(ctx, req.(*MsgPolygonSignerUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_PolygonValidatorExit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPolygonValidatorExit)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PolygonValidatorExit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_PolygonValidatorExit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PolygonValidatorExit(ctx, req.(*MsgPolygonValidatorExit))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -221,6 +369,22 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidatorExit",
 			Handler:    _Msg_ValidatorExit_Handler,
+		},
+		{
+			MethodName: "PolygonValidatorRegister",
+			Handler:    _Msg_PolygonValidatorRegister_Handler,
+		},
+		{
+			MethodName: "PolygonStakeUpdate",
+			Handler:    _Msg_PolygonStakeUpdate_Handler,
+		},
+		{
+			MethodName: "PolygonSignerUpdate",
+			Handler:    _Msg_PolygonSignerUpdate_Handler,
+		},
+		{
+			MethodName: "PolygonValidatorExit",
+			Handler:    _Msg_PolygonValidatorExit_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

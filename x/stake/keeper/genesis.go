@@ -156,7 +156,8 @@ func (k Keeper) importValidatorStore(ctx context.Context, data *types.GenesisSta
 }
 
 // importNativeStaking restores the state of Polygon-native staking: the stake records, both
-// record lists, the open participation period and the parameters.
+// record lists, the open participation period, the parameters, the validators waiting for
+// admission and the sequences of processed Polygon events.
 func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisState) {
 	var errs []error
 	for _, stake := range data.ValidatorStakes {
@@ -174,6 +175,12 @@ func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisStat
 	if data.NativeStakingParams != nil {
 		errs = append(errs, k.SetNativeStakingParams(ctx, *data.NativeStakingParams))
 	}
+	for _, pending := range data.PendingValidators {
+		errs = append(errs, k.pendingValidators.Set(ctx, pending.ValId, pending))
+	}
+	for _, sequence := range data.PolygonSequences {
+		errs = append(errs, k.polygonSequences.Set(ctx, sequence))
+	}
 
 	if err := errors.Join(errs...); err != nil {
 		panic(fmt.Errorf("error importing native staking while initializing stake genesis: %w", err))
@@ -183,12 +190,17 @@ func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisStat
 // exportNativeStaking fills in the state of Polygon-native staking. The open participation period
 // and the parameters are left unset when nothing is stored for them.
 func (k Keeper) exportNativeStaking(ctx context.Context, data *types.GenesisState) {
-	var errs [5]error
+	var errs [7]error
 	data.ValidatorStakes, errs[0] = k.GetValidatorStakes(ctx)
 	data.ValidatorStatusRecords, errs[1] = allRecords(ctx, k.validatorStatusRecords)
 	data.ParticipationReports, errs[2] = allRecords(ctx, k.participationReports)
 	errs[3] = exportItem(ctx, k.participationPeriod, &data.ParticipationPeriod)
 	errs[4] = exportItem(ctx, k.nativeStakingParams, &data.NativeStakingParams)
+	data.PendingValidators, errs[5] = k.GetPendingValidators(ctx)
+	errs[6] = k.polygonSequences.Walk(ctx, nil, func(sequence string) (bool, error) {
+		data.PolygonSequences = append(data.PolygonSequences, sequence)
+		return false, nil
+	})
 
 	if err := errors.Join(errs[:]...); err != nil {
 		panic(fmt.Errorf("error exporting native staking: %w", err))

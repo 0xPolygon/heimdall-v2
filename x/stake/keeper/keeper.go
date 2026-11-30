@@ -22,6 +22,7 @@ type Keeper struct {
 	schema       collections.Schema
 
 	checkpointKeeper      types.CheckpointKeeper
+	milestoneKeeper       types.MilestoneKeeper
 	bankKeeper            types.BankKeeper
 	cmKeeper              cmKeeper.Keeper
 	validatorAddressCodec addresscodec.Codec
@@ -38,6 +39,8 @@ type Keeper struct {
 	participationReports   collections.Map[uint64, types.ParticipationReport]
 	participationPeriod    collections.Item[types.ParticipationPeriod]
 	nativeStakingParams    collections.Item[types.Params]
+	pendingValidators      collections.Map[uint64, types.PendingValidator]
+	polygonSequences       collections.KeySet[string]
 
 	setupComplete bool
 }
@@ -72,6 +75,8 @@ func NewKeeper(
 		participationReports:   collections.NewMap(sb, types.ParticipationReportKey, "participation_report", collections.Uint64Key, codec.CollValue[types.ParticipationReport](cdc)),
 		participationPeriod:    collections.NewItem(sb, types.ParticipationPeriodKey, "participation_period", codec.CollValue[types.ParticipationPeriod](cdc)),
 		nativeStakingParams:    collections.NewItem(sb, types.NativeStakingParamsKey, "native_staking_params", codec.CollValue[types.Params](cdc)),
+		pendingValidators:      collections.NewMap(sb, types.PendingValidatorKey, "pending_validator", collections.Uint64Key, codec.CollValue[types.PendingValidator](cdc)),
+		polygonSequences:       collections.NewKeySet(sb, types.PolygonSequenceKey, "polygon_sequence", collections.StringKey),
 
 		setupComplete: false,
 	}
@@ -112,6 +117,12 @@ func (k Keeper) GetLastBlockTxs(ctx context.Context) (types.LastBlockTxs, error)
 func (k *Keeper) SetCheckpointKeeper(checkpointKeeper types.CheckpointKeeper) {
 	k.checkpointKeeper = checkpointKeeper
 	k.setupComplete = true
+}
+
+// SetMilestoneKeeper sets the milestone keeper, which is built after the stake keeper. The
+// stake module reads Polygon staking events only from Bor blocks a milestone has finalized.
+func (k *Keeper) SetMilestoneKeeper(milestoneKeeper types.MilestoneKeeper) {
+	k.milestoneKeeper = milestoneKeeper
 }
 
 // SetContractCaller sets the contract caller in the stake keeper

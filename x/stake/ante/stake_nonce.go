@@ -12,6 +12,7 @@ import (
 
 type StakeKeeper interface {
 	GetValidatorFromValID(context.Context, uint64) (types.Validator, error)
+	GetValidatorStake(context.Context, uint64) (types.ValidatorStake, error)
 }
 
 type StakeNonceDecorator struct {
@@ -49,6 +50,10 @@ func admissionHeight(ctx sdk.Context) (int64, bool) {
 // fails ReCheck or is left out of a proposal.
 func ValidateStakeNonces(ctx context.Context, keeper StakeKeeper, msgs []sdk.Msg) error {
 	for _, msg := range msgs {
+		if err := validatePolygonNonce(ctx, keeper, msg); err != nil {
+			return err
+		}
+
 		id, nonce, ok := NonceUpdate(msg)
 		if !ok {
 			continue
@@ -78,4 +83,26 @@ func NonceUpdate(msg sdk.Msg) (uint64, uint64, bool) {
 	default:
 		return 0, 0, false
 	}
+}
+
+// validatePolygonNonce applies the same rule to a Polygon staking event, whose order is the
+// validator's Polygon nonce.
+func validatePolygonNonce(ctx context.Context, keeper StakeKeeper, msg sdk.Msg) error {
+	polygonMsg, ok := msg.(types.PolygonStakingMsg)
+	if !ok {
+		return nil
+	}
+	if keeper == nil {
+		return fmt.Errorf("stake keeper is unavailable")
+	}
+
+	stake, err := keeper.GetValidatorStake(ctx, polygonMsg.GetValId())
+	if err != nil {
+		return fmt.Errorf("read stake of validator %d: %w", polygonMsg.GetValId(), err)
+	}
+	if stake.PolygonNonce == math.MaxUint64 || polygonMsg.GetNonce() > stake.PolygonNonce+1 {
+		return types.ErrInvalidMsg.Wrapf("polygon nonce %d is past the next one after %d", polygonMsg.GetNonce(), stake.PolygonNonce)
+	}
+
+	return nil
 }

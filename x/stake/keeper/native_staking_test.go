@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	corestore "cosmossdk.io/core/store"
 	"cosmossdk.io/math"
 	storetypes "cosmossdk.io/store/types"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
@@ -204,4 +205,117 @@ func postHandle(t *testing.T, keeper *stakeKeeper.Keeper, ctx sdk.Context, msg s
 	t.Helper()
 
 	return stakeKeeper.NewSideMsgServerImpl(keeper).PostTxHandler(sdk.MsgTypeURL(msg))(ctx, msg, sidetxs.Vote_VOTE_YES)
+}
+
+// A Polygon staking event whose store reads or writes fail is not applied. Its nonce stays
+// unconsumed, so it is relayed again, and nothing after it is skipped.
+func TestPolygonEventsStoreFaults(t *testing.T) {
+	helper.SetNativeStakingHeight(1)
+	helper.SetPolygonStakingAddress(helper.DefaultPolygonStakingAddress)
+	t.Cleanup(func() {
+		helper.SetNativeStakingHeight(0)
+		helper.SetPolygonStakingAddress("")
+	})
+
+	const relayer = "0x00000000000000000000000000000000000000f1"
+	txHash := common.Hash{1}.Bytes()
+	pubKey := secp256k1.GenPrivKey().PubKey().Bytes()
+
+	type env struct {
+		ctx    sdk.Context
+		keeper *stakeKeeper.Keeper
+		store  func() corestore.KVStore
+		logIdx uint64
+	}
+	post := func(e *env, msg sdk.Msg) error { return postHandle(t, e.keeper, e.ctx.WithBlockHeight(5), msg) }
+	next := func(e *env) uint64 { e.logIdx++; return e.logIdx }
+	stakeUpdate := func(valID, nonce uint64) func(*env) error {
+		return func(e *env) error {
+			return post(e, types.NewMsgPolygonStakeUpdate(relayer, valID, tenthsOfPOL(30), math.ZeroInt(), txHash, next(e), 10, nonce))
+		}
+	}
+	register := func(valID uint64) func(*env) error {
+		return func(e *env) error {
+			return post(e, types.NewMsgPolygonValidatorRegister(relayer, valID, pubKey, txHash, next(e), 10, 1))
+		}
+	}
+	signerUpdate := func(valID, nonce uint64) func(*env) error {
+		return func(e *env) error {
+			return post(e, types.NewMsgPolygonSignerUpdate(relayer, valID, secp256k1.GenPrivKey().PubKey().Bytes(), txHash, next(e), 10, nonce))
+		}
+	}
+	exit := func(valID, nonce uint64) func(*env) error {
+		return func(e *env) error {
+			return post(e, types.NewMsgPolygonValidatorExit(relayer, valID, txHash, next(e), 10, nonce))
+		}
+	}
+	endBlock := func(e *env) error {
+		_, err := e.keeper.EndBlocker(e.ctx.WithBlockHeight(5))
+		return err
+	}
+	all := func(steps ...func(*env) error) func(*env) error {
+		return func(e *env) error {
+			for _, step := range steps {
+				if err := step(e); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	garbage := func(key []byte) func(*env) error {
+		return func(e *env) error { return e.store().Set(key, []byte{0xff}) }
+	}
+	pendingKey := binary.BigEndian.AppendUint64(append([]byte{}, types.PendingValidatorKey...), 1_000_000)
+
+	tests := []struct {
+		name string
+		// prefix is where the store fails: reads when failReads is set, writes otherwise
+		prefix    []byte
+		failReads bool
+		prepare   func(*env) error
+		op        func(*env) error
+	}{
+		{name: "sequence lookup", prefix: types.PolygonSequenceKey, failReads: true, op: stakeUpdate(1, 1)},
+		{name: "sequence write", prefix: types.PolygonSequenceKey, op: stakeUpdate(1, 1)},
+		{name: "stake record write", prefix: types.ValidatorStakeKey, op: stakeUpdate(1, 1)},
+		{name: "voting power write", prefix: types.ValidatorsKey, op: stakeUpdate(1, 1)},
+		{name: "unreadable stake record", prepare: garbage(stakeRecordKey(1)), op: stakeUpdate(1, 1)},
+		{name: "signer lookup for the voting power", prefix: types.SignerKey, failReads: true, prepare: stakeUpdate(1, 1), op: stakeUpdate(1, 2)},
+		{name: "registration with unreadable parameters", prepare: garbage(types.NativeStakingParamsKey), op: register(1_000_000)},
+		{name: "registration write", prefix: types.PendingValidatorKey, op: register(1_000_000)},
+		{name: "signer change lookup", prefix: types.PendingValidatorKey, failReads: true, op: signerUpdate(1, 1)},
+		{name: "signer change of a pending validator", prefix: types.PendingValidatorKey, prepare: register(1_000_000), op: signerUpdate(1_000_000, 2)},
+		{name: "exit lookup", prefix: types.PendingValidatorKey, failReads: true, op: exit(1, 1)},
+		{name: "exit of a pending validator", prefix: types.PendingValidatorKey, prepare: register(1_000_000), op: exit(1_000_000, 2)},
+		{name: "admission with unreadable pending validators", prepare: all(register(1_000_000), garbage(pendingKey)), op: endBlock},
+		{name: "admission with unreadable parameters", prepare: all(register(1_000_000), garbage(types.NativeStakingParamsKey)), op: endBlock},
+		{name: "admission with an unreadable stake record", prepare: all(register(1_000_000), garbage(stakeRecordKey(1_000_000))), op: endBlock},
+		{name: "admission write", prefix: types.PendingValidatorKey, prepare: all(register(1_000_000), stakeUpdate(1_000_000, 2)), op: endBlock},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			key := storetypes.NewKVStoreKey(types.StoreKey)
+			failWrites, failReads := false, false
+			storeService := failingStoreService{KVStoreService: runtime.NewKVStoreService(key), prefix: tc.prefix, fail: &failWrites, failReads: &failReads}
+			ctx, keeper := newGenesisTestKeeper(t, storeService, key)
+			keeper.InitGenesis(ctx, exportedGenesis(t))
+			e := &env{ctx: ctx, keeper: &keeper, store: func() corestore.KVStore { return storeService.KVStoreService.OpenKVStore(ctx) }}
+
+			if tc.prepare != nil {
+				require.NoError(t, tc.prepare(e))
+			}
+			failWrites, failReads = tc.prefix != nil && !tc.failReads, tc.failReads
+			require.Error(t, tc.op(e))
+		})
+	}
+
+	// a validator ID mapped to a signer that has no validator record
+	key := storetypes.NewKVStoreKey(types.StoreKey)
+	ctx, keeper := newGenesisTestKeeper(t, runtime.NewKVStoreService(key), key)
+	keeper.InitGenesis(ctx, exportedGenesis(t))
+	require.NoError(t, keeper.SetValidatorStake(ctx, types.NewValidatorStake(50)))
+	keeper.SetValidatorIDToSignerAddr(ctx, 50, types.SignerAddress(pubKey))
+	require.Error(t, stakeUpdate(50, 1)(&env{ctx: ctx, keeper: &keeper}))
 }

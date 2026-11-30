@@ -48,6 +48,11 @@ message GenesisState {
   ParticipationPeriod participation_period = 11;
   // Parameters of Polygon-native staking. Unset means the defaults.
   Params native_staking_params = 12;
+  // Validators registered on Polygon that are not admitted yet, in ID order.
+  repeated PendingValidator pending_validators = 13
+      [ (gogoproto.nullable) = false ];
+  // Sequences of the processed Polygon staking events.
+  repeated string polygon_sequences = 14;
 }
 
 // ValidatorSigner maps a validator ID to its current signer address.

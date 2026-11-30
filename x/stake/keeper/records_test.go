@@ -137,7 +137,9 @@ func (s *KeeperTestSuite) TestRecordMilestoneVotes() {
 	stake.PolygonStake, stake.Migrated, stake.Landed = tenthsOfPOL(40), tenthsOfPOL(30), tenthsOfPOL(10)
 	req.NoError(keeper.SetValidatorStake(ctx, stake))
 
-	req.NoError(keeper.SetNativeStakingParams(ctx, types.Params{ParticipationReportBlocks: 20}))
+	params := types.DefaultParams()
+	params.ParticipationReportBlocks = 20
+	req.NoError(keeper.SetNativeStakingParams(ctx, params))
 	req.Error(keeper.SetNativeStakingParams(ctx, types.Params{}), "invalid parameters are not stored")
 
 	req.NoError(keeper.RecordMilestoneVotes(ctx, 100, 109, map[uint64]struct{}{1: {}, 2: {}}))
