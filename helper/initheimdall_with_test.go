@@ -59,7 +59,16 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 			require.Equal(t, tc.wantPhuket, GetPhuketHardforkHeight())
 			require.Equal(t, tc.wantZurich, GetZurichHardforkHeight())
 			require.Equal(t, tc.wantFeeGate, GetFeeWithdrawValidatorGateHeight())
+			require.Zero(t, GetNativeStakingHeight(), "native staking is dormant unless a devnet opts in")
 		})
+	}
+
+	// Only a local/devnet node takes the native staking height from the environment.
+	t.Setenv(NativeStakingHeightEnv, "250")
+	for chain, want := range map[string]int64{"local": 250, MainChain: 0, MumbaiChain: 0, AmoyChain: 0} {
+		conf = CustomAppConfig{}
+		InitHeimdallConfigWith(t.Context(), mkTestHome(t, rpcURL, chain), "")
+		require.Equal(t, want, GetNativeStakingHeight(), chain)
 	}
 }
 
@@ -119,6 +128,7 @@ func restoreInitGlobals(t *testing.T) {
 	origKyoto := kyotoHeight
 	origKarwar := karwarHeight
 	origPurley := purleyHeight
+	origNativeStaking := nativeStakingHeight
 	t.Cleanup(func() {
 		conf = origConf
 		Logger = origLogger
@@ -143,6 +153,7 @@ func restoreInitGlobals(t *testing.T) {
 		kyotoHeight = origKyoto
 		karwarHeight = origKarwar
 		purleyHeight = origPurley
+		nativeStakingHeight = origNativeStaking
 	})
 }
 

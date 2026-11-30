@@ -27,6 +27,7 @@ var (
 	LastBlockTxsKey                 = []byte{0x26} // key to store last block's txs
 	PreviousBlockValidatorSetKey    = []byte{0x27} // key to store the previous block's validator set
 	PenultimateBlockValidatorSetKey = []byte{0x28} // key to store the validator set from 2 blocks ago
+	ValidatorStakeKey               = []byte{0x29} // prefix for each validator's stake record, by validator ID
 )
 
 type PubKey [65]byte

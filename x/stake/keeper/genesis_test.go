@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"cosmossdk.io/math"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	"github.com/cosmos/cosmos-sdk/types/simulation"
@@ -307,4 +308,39 @@ func (s *KeeperTestSuite) TestInitGenesisWithoutCurrentSetBuildsItFromValidators
 	set, err := s.stakeKeeper.GetValidatorSet(s.ctx)
 	s.Require().NoError(err)
 	s.Require().Len(set.Validators, len(validators))
+}
+
+func (s *KeeperTestSuite) TestExportImportGenesisKeepsValidatorStakes() {
+	s.seedDivergedStore()
+	ctx, keeper, require := s.ctx, s.stakeKeeper, s.Require()
+
+	// stored out of order to check the export is in validator ID order
+	second := types.ValidatorStakeFromVotingPower(1_000_000, 3)
+	second.PolygonStake = math.NewInt(7)
+	first := types.ValidatorStakeFromVotingPower(4, 10)
+	first.Migrated, first.Landed = math.NewInt(9), math.NewInt(2)
+	require.NoError(keeper.SetValidatorStake(ctx, second))
+	require.NoError(keeper.SetValidatorStake(ctx, first))
+
+	exported := keeper.ExportGenesis(ctx)
+	require.NotNil(exported)
+	require.NoError(exported.Validate())
+	require.Len(exported.ValidatorStakes, 2)
+	require.True(first.Equal(exported.ValidatorStakes[0]))
+	require.True(second.Equal(exported.ValidatorStakes[1]))
+
+	s.SetupTest()
+	s.stakeKeeper.InitGenesis(s.ctx, exported)
+
+	reimported := s.stakeKeeper.ExportGenesis(s.ctx)
+	require.Len(reimported.ValidatorStakes, 2)
+	require.True(first.Equal(reimported.ValidatorStakes[0]))
+	require.True(second.Equal(reimported.ValidatorStakes[1]))
+
+	invalid := first
+	invalid.Landed = math.NewInt(10)
+	require.Error(s.stakeKeeper.SetValidatorStake(s.ctx, invalid), "an invalid record is not stored")
+	require.Panics(func() {
+		s.stakeKeeper.InitGenesis(s.ctx, &types.GenesisState{ValidatorStakes: []types.ValidatorStake{invalid}})
+	})
 }

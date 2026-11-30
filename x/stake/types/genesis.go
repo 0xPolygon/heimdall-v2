@@ -68,7 +68,27 @@ func (data GenesisState) Validate() error {
 		}
 	}
 
+	if err := data.validateValidatorStakes(); err != nil {
+		return err
+	}
+
 	return data.ValidateValidatorSigners()
+}
+
+// validateValidatorStakes checks that each stake record is valid and that no validator has two.
+func (data GenesisState) validateValidatorStakes() error {
+	seen := make(map[uint64]struct{}, len(data.ValidatorStakes))
+	for _, stake := range data.ValidatorStakes {
+		if err := stake.Validate(); err != nil {
+			return err
+		}
+		if _, ok := seen[stake.ValId]; ok {
+			return fmt.Errorf("duplicate stake record for validator %d", stake.ValId)
+		}
+		seen[stake.ValId] = struct{}{}
+	}
+
+	return nil
 }
 
 // ValidateValidatorSigners checks that a genesis carrying ValidatorSigners describes a

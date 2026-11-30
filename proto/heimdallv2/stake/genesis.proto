@@ -6,6 +6,7 @@ option go_package = "github.com/0xPolygon/heimdall-v2/x/stake/types";
 import "gogoproto/gogo.proto";
 import "amino/amino.proto";
 import "heimdallv2/stake/last_block_txs.proto";
+import "heimdallv2/stake/native_staking.proto";
 import "heimdallv2/stake/validator.proto";
 
 // GenesisState defines the stake module's genesis state.
@@ -32,6 +33,9 @@ message GenesisState {
   // it.
   repeated ValidatorSigner validator_signers = 7
       [ (gogoproto.nullable) = false ];
+  // Stake records of Polygon-native staking, in validator ID order. Empty
+  // before its fork.
+  repeated ValidatorStake validator_stakes = 8 [ (gogoproto.nullable) = false ];
 }
 
 // ValidatorSigner maps a validator ID to its current signer address.

@@ -55,6 +55,8 @@ func (k Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) []abc
 
 	k.importValidatorStore(ctx, data)
 
+	k.importValidatorStakes(ctx, data.ValidatorStakes)
+
 	for _, sequence := range data.StakingSequences {
 		err := k.SetStakingSequence(ctx, sequence)
 		if err != nil {
@@ -152,6 +154,23 @@ func (k Keeper) importValidatorStore(ctx context.Context, data *types.GenesisSta
 	}
 }
 
+func (k Keeper) importValidatorStakes(ctx context.Context, stakes []types.ValidatorStake) {
+	for _, stake := range stakes {
+		if err := k.SetValidatorStake(ctx, stake); err != nil {
+			panic(fmt.Errorf("error setting a validator stake while initializing stake genesis: %w", err))
+		}
+	}
+}
+
+func (k Keeper) exportValidatorStakes(ctx context.Context) []types.ValidatorStake {
+	stakes, err := k.GetValidatorStakes(ctx)
+	if err != nil {
+		panic(fmt.Errorf("error exporting the validator stakes: %w", err))
+	}
+
+	return stakes
+}
+
 func (k Keeper) exportValidatorSigners(ctx context.Context) ([]types.ValidatorSigner, error) {
 	var signers []types.ValidatorSigner
 	err := k.signer.Walk(ctx, nil, func(valID uint64, signer string) (bool, error) {
@@ -211,5 +230,6 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		LastBlockTxs:                 lastBlockTxs,
 		PenultimateBlockValidatorSet: penultimateValidatorSet,
 		ValidatorSigners:             validatorSigners,
+		ValidatorStakes:              k.exportValidatorStakes(ctx),
 	}
 }

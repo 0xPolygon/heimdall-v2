@@ -1612,6 +1612,147 @@ func (s *KeeperTestSuite) TestPostHandleMsgStakeUpdate_ExitedValidator() {
 	})
 }
 
+// From the native staking fork a stake update gives the validator's Ethereum stake in wei, and its
+// voting power comes from the stake on both chains. The fork applies by the height of the
+// transaction, one below the height its post-handler runs at.
+func (s *KeeperTestSuite) TestPostHandleMsgStakeUpdate_NativeStaking() {
+	keeper, checkpointKeeper := s.stakeKeeper, s.checkpointKeeper
+	ctx, req := s.ctx, s.Require()
+
+	stakeSim.LoadRandomValidatorSet(req, 4, keeper, ctx, false, 0, 0)
+	checkpointKeeper.EXPECT().GetAckCount(gomock.Any()).AnyTimes().Return(uint64(1), nil)
+
+	valSet, err := keeper.GetValidatorSet(ctx)
+	req.NoError(err)
+	val := valSet.Validators[0]
+
+	const forkHeight = 100
+	helper.SetNativeStakingHeight(forkHeight)
+	defer helper.SetNativeStakingHeight(0)
+
+	blockNumber := uint64(30)
+	update := func(height int64, amount math.Int) error {
+		current, err := keeper.GetValidatorFromValID(ctx, val.ValId)
+		req.NoError(err)
+		blockNumber++
+		msg, err := types.NewMsgStakeUpdate(val.Signer, val.ValId, amount, common.Hash{}.Bytes(), 0, blockNumber, current.Nonce+1)
+		req.NoError(err)
+
+		return s.sideMsgCfg.GetPostHandler(msg)(ctx.WithBlockHeight(height), msg, sidetxs.Vote_VOTE_YES)
+	}
+	stored := func() (types.Validator, types.ValidatorStake, bool) {
+		validator, err := keeper.GetValidatorFromValID(ctx, val.ValId)
+		req.NoError(err)
+		stake, err := keeper.GetValidatorStake(ctx, val.ValId)
+		req.NoError(err)
+		stakes, err := keeper.GetValidatorStakes(ctx)
+		req.NoError(err)
+
+		return validator, stake, len(stakes) > 0
+	}
+
+	s.Run("transaction below the fork keeps the legacy behavior", func() {
+		req.Error(update(forkHeight, tenthsOfPOL(5)), "less than one POL is refused before the fork")
+		req.NoError(update(forkHeight, tenthsOfPOL(26)))
+
+		validator, stake, hasRecord := stored()
+		req.Equal(int64(2), validator.VotingPower)
+		req.False(hasRecord, "no stake record is written before the fork")
+		req.True(stake.Equal(types.ValidatorStakeFromVotingPower(val.ValId, 2)), "the record is derived from the voting power")
+	})
+
+	s.Run("transaction at the fork records the stake in wei", func() {
+		req.NoError(update(forkHeight+1, tenthsOfPOL(36)))
+
+		validator, stake, hasRecord := stored()
+		req.Equal(int64(3), validator.VotingPower)
+		req.True(hasRecord)
+		req.Equal(tenthsOfPOL(36).String(), stake.EthereumStake.String())
+	})
+
+	s.Run("voting power counts the stake on both chains", func() {
+		_, stake, _ := stored()
+		stake.PolygonStake = tenthsOfPOL(6)
+		stake.Migrated = tenthsOfPOL(20)
+		stake.Landed = tenthsOfPOL(5)
+		req.NoError(keeper.SetValidatorStake(ctx, stake))
+
+		// 1.6 on Ethereum + 0.6 on Polygon + 1.5 in transit
+		req.NoError(update(forkHeight+2, tenthsOfPOL(16)))
+
+		validator, stake, _ := stored()
+		req.Equal(int64(3), validator.VotingPower)
+		req.Equal(tenthsOfPOL(16).String(), stake.EthereumStake.String())
+		req.Equal(tenthsOfPOL(6).String(), stake.PolygonStake.String(), "an Ethereum event leaves the Polygon stake alone")
+	})
+
+	s.Run("a stake above the maximum is refused and its nonce is not consumed", func() {
+		before, _, _ := stored()
+
+		req.Error(update(forkHeight+2, types.MaxValidatorStake))
+
+		validator, stake, _ := stored()
+		req.Equal(before.Nonce, validator.Nonce)
+		req.Equal(before.VotingPower, validator.VotingPower)
+		req.Equal(tenthsOfPOL(16).String(), stake.EthereumStake.String())
+	})
+
+	s.Run("an exited validator keeps zero power while its stake is still recorded", func() {
+		helper.SetZurichHardforkHeight(1)
+		defer helper.SetZurichHardforkHeight(0)
+
+		exited, _, _ := stored()
+		exited.EndEpoch = 1
+		exited.VotingPower = 0
+		req.NoError(keeper.AddValidator(ctx, exited))
+
+		req.NoError(update(forkHeight+2, tenthsOfPOL(50)))
+
+		validator, stake, _ := stored()
+		req.Zero(validator.VotingPower)
+		req.Equal(exited.Nonce+1, validator.Nonce)
+		req.Equal(tenthsOfPOL(50).String(), stake.EthereumStake.String())
+	})
+}
+
+func (s *KeeperTestSuite) TestPostHandleMsgValidatorJoin_NativeStaking() {
+	keeper := s.stakeKeeper
+	ctx, req := s.ctx, s.Require()
+
+	const forkHeight = 100
+	helper.SetNativeStakingHeight(forkHeight)
+	defer helper.SetNativeStakingHeight(0)
+
+	amount := tenthsOfPOL(25)
+	join := func(valID uint64, height int64) {
+		pubKey := secp256k1.GenPrivKey().PubKey()
+		msg, err := types.NewMsgValidatorJoin(pubKey.Address().String(), valID, 1, amount, pubKey, common.Hash{}.Bytes(), 0, 40+valID, 1)
+		req.NoError(err)
+		req.NoError(s.sideMsgCfg.GetPostHandler(msg)(ctx.WithBlockHeight(height), msg, sidetxs.Vote_VOTE_YES))
+
+		validator, err := keeper.GetValidatorFromValID(ctx, valID)
+		req.NoError(err)
+		req.Equal(int64(2), validator.VotingPower)
+	}
+
+	pubKey := secp256k1.GenPrivKey().PubKey()
+	tooSmall, err := types.NewMsgValidatorJoin(pubKey.Address().String(), 9, 1, tenthsOfPOL(5), pubKey, common.Hash{}.Bytes(), 0, 39, 1)
+	req.NoError(err)
+	req.Error(s.sideMsgCfg.GetPostHandler(tooSmall)(ctx.WithBlockHeight(forkHeight+1), tooSmall, sidetxs.Vote_VOTE_YES))
+
+	join(1, forkHeight)
+	stakes, err := keeper.GetValidatorStakes(ctx)
+	req.NoError(err)
+	req.Empty(stakes, "a join voted below the fork writes no stake record")
+
+	join(2, forkHeight+1)
+	stakes, err = keeper.GetValidatorStakes(ctx)
+	req.NoError(err)
+	req.Len(stakes, 1)
+	req.Equal(uint64(2), stakes[0].ValId)
+	req.Equal(amount.String(), stakes[0].EthereumStake.String())
+}
+
 func TestEventCheck(t *testing.T) {
 	t.Parallel()
 

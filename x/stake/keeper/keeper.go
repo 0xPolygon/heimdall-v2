@@ -33,6 +33,8 @@ type Keeper struct {
 	sequences    collections.Map[string, bool]
 	lastBlockTxs collections.Item[types.LastBlockTxs]
 
+	validatorStakes collections.Map[uint64, types.ValidatorStake]
+
 	setupComplete bool
 }
 
@@ -60,6 +62,8 @@ func NewKeeper(
 		sequences:    collections.NewMap(sb, types.StakeSequenceKey, "stake_sequence", collections.StringKey, collections.BoolValue),
 		signer:       collections.NewMap(sb, types.SignerKey, "signer", collections.Uint64Key, collections.StringValue),
 		lastBlockTxs: collections.NewItem(sb, types.LastBlockTxsKey, "last_block_txs", codec.CollValue[types.LastBlockTxs](cdc)),
+
+		validatorStakes: collections.NewMap(sb, types.ValidatorStakeKey, "validator_stake", collections.Uint64Key, codec.CollValue[types.ValidatorStake](cdc)),
 
 		setupComplete: false,
 	}

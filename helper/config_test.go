@@ -402,3 +402,39 @@ func TestDecorateWithHeimdallFlags_BorGRPCFlags(t *testing.T) {
 	require.NoError(t, cmd.PersistentFlags().Set(BorGRPCUrlFlag, "http://example.com:9090"))
 	require.Equal(t, "http://example.com:9090", v.GetString(BorGRPCUrlFlag))
 }
+
+func TestIsNativeStaking(t *testing.T) {
+	tests := []struct {
+		name           string
+		hardforkHeight int64
+		queryHeight    int64
+		want           bool
+	}{
+		{name: "dormant: height 0 stays false at height 0", hardforkHeight: 0, queryHeight: 0, want: false},
+		{name: "dormant: height 0 stays false at large height", hardforkHeight: 0, queryHeight: 1_000_000, want: false},
+		{name: "below hardfork height returns false", hardforkHeight: 100, queryHeight: 99, want: false},
+		{name: "exact hardfork height returns true", hardforkHeight: 100, queryHeight: 100, want: true},
+		{name: "above hardfork height returns true", hardforkHeight: 100, queryHeight: 101, want: true},
+	}
+
+	original := GetNativeStakingHeight()
+	t.Cleanup(func() {
+		SetNativeStakingHeight(original)
+	})
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			SetNativeStakingHeight(tc.hardforkHeight)
+			require.Equal(t, tc.want, IsNativeStaking(tc.queryHeight))
+		})
+	}
+}
+
+func TestLocalNativeStakingHeight(t *testing.T) {
+	require.Zero(t, localNativeStakingHeight(), "unset leaves the fork dormant")
+
+	for value, want := range map[string]int64{"250": 250, "0": 0, "": 0, "-1": 0, "1e3": 0, "abc": 0, "99999999999999999999": 0} {
+		t.Setenv(NativeStakingHeightEnv, value)
+		require.Equal(t, want, localNativeStakingHeight(), "value %q", value)
+	}
+}

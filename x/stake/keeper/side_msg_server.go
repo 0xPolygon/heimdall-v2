@@ -668,10 +668,9 @@ func (s *sideMsgServer) PostHandleMsgValidatorJoin(ctx sdk.Context, msgI sdk.Msg
 
 	signer := util.FormatAddress(pubKey.Address().String())
 
-	// get voting power from amount
-	votingPower, err := helper.GetPowerFromAmount(msg.Amount.BigInt())
+	power, err := s.joinVotingPower(ctx, msg)
 	if err != nil {
-		s.k.Logger(ctx).Error(fmt.Sprintf("%s %v for validator %v", hmTypes.ErrMsgInvalidAmount, msg.Amount, msg.ValId))
+		s.k.Logger(ctx).Error(fmt.Sprintf("%s %v for validator %v", hmTypes.ErrMsgInvalidAmount, msg.Amount, msg.ValId), hmTypes.LogKeyError, err)
 		return err
 	}
 
@@ -681,7 +680,7 @@ func (s *sideMsgServer) PostHandleMsgValidatorJoin(ctx sdk.Context, msgI sdk.Msg
 		StartEpoch:  msg.ActivationEpoch,
 		EndEpoch:    0,
 		Nonce:       msg.Nonce,
-		VotingPower: votingPower.Int64(),
+		VotingPower: power,
 		PubKey:      pubKey.Bytes(),
 		Signer:      signer,
 		LastUpdated: sequence,
@@ -777,21 +776,10 @@ func (s *sideMsgServer) PostHandleMsgStakeUpdate(ctx sdk.Context, msgI sdk.Msg, 
 	validator.LastUpdated = sequence
 	validator.Nonce = msg.Nonce
 
-	// A validator that has already signaled exit keeps zero voting power: later
-	// L1 stake-update events must not restore power to a deactivated
-	// validator. The event is still consumed (nonce/sequence advance) so the
-	// bridge does not keep resubmitting it.
-	if helper.IsZurichHardfork(ctx.BlockHeight()) && validator.EndEpoch != 0 {
-		validator.VotingPower = 0
-	} else {
-		// set validator amount
-		p, err := helper.GetPowerFromAmount(msg.NewAmount.BigInt())
-		if err != nil {
-			s.k.Logger(ctx).Error("Error in calculating power value from amount", hmTypes.LogKeyError, err)
-			return err
-		}
-
-		validator.VotingPower = p.Int64()
+	validator.VotingPower, err = s.stakeUpdateVotingPower(ctx, msg, validator)
+	if err != nil {
+		s.k.Logger(ctx).Error("Error in calculating power value from amount", hmTypes.LogKeyError, err)
+		return err
 	}
 
 	err = s.k.AddValidator(ctx, validator)
@@ -1064,6 +1052,59 @@ func (s *sideMsgServer) PostHandleMsgValidatorExit(ctx sdk.Context, msgI sdk.Msg
 	})
 
 	return nil
+}
+
+// isNativeStakingTx reports whether the transaction a post-handler applies was voted on under the
+// native staking fork. Post-handlers run one block after the transaction, so the fork is taken
+// at the previous height.
+func isNativeStakingTx(ctx sdk.Context) bool {
+	return helper.IsNativeStaking(ctx.BlockHeight() - 1)
+}
+
+// joinVotingPower returns the voting power a joining validator starts with. From the native
+// staking fork it also records the stake as the validator's Ethereum stake.
+func (s *sideMsgServer) joinVotingPower(ctx sdk.Context, msg *types.MsgValidatorJoin) (int64, error) {
+	votingPower, err := helper.GetPowerFromAmount(msg.Amount.BigInt())
+	if err != nil {
+		return 0, err
+	}
+
+	if !isNativeStakingTx(ctx) {
+		return votingPower.Int64(), nil
+	}
+
+	return s.k.setEthereumStake(ctx, msg.ValId, msg.Amount)
+}
+
+// stakeUpdateVotingPower returns the validator's voting power after an Ethereum stake update.
+// From the native staking fork the event gives the validator's Ethereum stake, and the voting
+// power comes from its stake on both chains.
+func (s *sideMsgServer) stakeUpdateVotingPower(ctx sdk.Context, msg *types.MsgStakeUpdate, validator types.Validator) (int64, error) {
+	// A validator that has already signaled exit keeps zero voting power: later
+	// L1 stake-update events must not restore power to a deactivated
+	// validator. The event is still consumed (nonce/sequence advance) so the
+	// bridge does not keep resubmitting it.
+	exited := helper.IsZurichHardfork(ctx.BlockHeight()) && validator.EndEpoch != 0
+
+	if isNativeStakingTx(ctx) {
+		power, err := s.k.setEthereumStake(ctx, msg.ValId, msg.NewAmount)
+		if err != nil || exited {
+			return 0, err
+		}
+
+		return power, nil
+	}
+
+	if exited {
+		return 0, nil
+	}
+
+	power, err := helper.GetPowerFromAmount(msg.NewAmount.BigInt())
+	if err != nil {
+		return 0, err
+	}
+
+	return power.Int64(), nil
 }
 
 // recordStakeMetric records metrics for side and post-handlers.

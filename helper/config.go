@@ -320,6 +320,15 @@ var karwarHeight int64 = 0
 // height 1.
 var purleyHeight int64 = 0
 
+// nativeStakingHeight gates Polygon-native staking: stake counted on both chains, the Polygon
+// staking events, and the checkpoint's Polygon stake list. Zero disables it. No network has a
+// height yet, and a local/devnet node takes one from NativeStakingHeightEnv.
+var nativeStakingHeight int64 = 0
+
+// NativeStakingHeightEnv sets the native staking height of a local/devnet node. It is not read on
+// mainnet, Mumbai or Amoy.
+const NativeStakingHeightEnv = "HEIMDALL_NATIVE_STAKING_HEIGHT"
+
 type ChainManagerAddressMigration struct {
 	PolTokenAddress       string
 	RootChainAddress      string
@@ -590,6 +599,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		luganoHeight = 54627000
 		karwarHeight = 57006000
 		purleyHeight = 58280000
+		nativeStakingHeight = 0
 	case MumbaiChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -607,6 +617,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		luganoHeight = 0
 		karwarHeight = 0
 		purleyHeight = 0
+		nativeStakingHeight = 0
 	case AmoyChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -624,6 +635,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		luganoHeight = 47105000
 		karwarHeight = 50020000
 		purleyHeight = 52108000
+		nativeStakingHeight = 0
 	default:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -641,7 +653,19 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		luganoHeight = 1
 		karwarHeight = 1
 		purleyHeight = 1
+		nativeStakingHeight = localNativeStakingHeight()
 	}
+}
+
+// localNativeStakingHeight reads NativeStakingHeightEnv. Unset, malformed or negative leaves the
+// fork dormant.
+func localNativeStakingHeight() int64 {
+	height, err := strconv.ParseInt(os.Getenv(NativeStakingHeightEnv), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return max(height, 0)
 }
 
 // warnIfBorRPCInaccessible checks if the Bor RPC endpoint is accessible by making a simple call to get the latest block number.
@@ -1113,6 +1137,18 @@ func SetPurleyHeight(height int64) {
 
 func GetPurleyHeight() int64 {
 	return purleyHeight
+}
+
+func IsNativeStaking(height int64) bool {
+	return nativeStakingHeight > 0 && height >= nativeStakingHeight
+}
+
+func SetNativeStakingHeight(height int64) {
+	nativeStakingHeight = height
+}
+
+func GetNativeStakingHeight() int64 {
+	return nativeStakingHeight
 }
 
 func GetChainManagerAddressMigration(blockNum int64) (ChainManagerAddressMigration, bool) {

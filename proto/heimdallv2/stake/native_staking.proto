@@ -1,0 +1,42 @@
+syntax = "proto3";
+package heimdallv2.stake;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/0xPolygon/heimdall-v2/x/stake/types";
+
+// ValidatorStake is where the POL staked with a validator sits. Amounts are in
+// wei. The validator's voting power is the whole POL in ethereum_stake +
+// polygon_stake + (migrated - landed).
+message ValidatorStake {
+  option (gogoproto.equal) = true;
+  // The validator's ID.
+  uint64 val_id = 1 [ (amino.dont_omitempty) = true ];
+  // POL staked with the validator in Ethereum's ledger.
+  string ethereum_stake = 2 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // POL staked with the validator on Polygon, from its last stake update.
+  string polygon_stake = 3 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // POL recorded as migrated off the validator's Ethereum stake. It never
+  // decreases.
+  string migrated = 4 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // Migrated POL that has landed on Polygon, from the validator's last stake
+  // update. It never exceeds migrated; the difference is in transit.
+  string landed = 5 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+}

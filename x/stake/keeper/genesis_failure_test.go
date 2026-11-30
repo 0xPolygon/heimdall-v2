@@ -26,21 +26,31 @@ import (
 	"github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
-// failingStoreService fails writes under prefix once fail is set.
+// failingStoreService fails writes under prefix once fail is set, and reads under it once
+// failReads is set.
 type failingStoreService struct {
 	corestore.KVStoreService
-	prefix []byte
-	fail   *bool
+	prefix    []byte
+	fail      *bool
+	failReads *bool
 }
 
 func (s failingStoreService) OpenKVStore(ctx context.Context) corestore.KVStore {
-	return failingStore{KVStore: s.KVStoreService.OpenKVStore(ctx), prefix: s.prefix, fail: s.fail}
+	return failingStore{KVStore: s.KVStoreService.OpenKVStore(ctx), prefix: s.prefix, fail: s.fail, failReads: s.failReads}
 }
 
 type failingStore struct {
 	corestore.KVStore
-	prefix []byte
-	fail   *bool
+	prefix    []byte
+	fail      *bool
+	failReads *bool
+}
+
+func (s failingStore) Get(key []byte) ([]byte, error) {
+	if s.failReads != nil && *s.failReads && bytes.HasPrefix(key, s.prefix) {
+		return nil, errors.New("store read failed")
+	}
+	return s.KVStore.Get(key)
 }
 
 func (s failingStore) Set(key, value []byte) error {
