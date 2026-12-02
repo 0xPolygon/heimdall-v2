@@ -19,6 +19,9 @@ this module saves the validator information on Heimdall state.
 
 ![Stake Flow.png](stake_flow.png)
 
+From the native staking fork, validators can also register and take stake on Polygon, and voting
+power counts the stake on both chains. See [Polygon-native staking](../../docs/native-staking.md).
+
 ## Flow
 
 The x/stake module manages validator-related transactions and validator set management for Heimdall v2.  

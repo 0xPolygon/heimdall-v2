@@ -19,6 +19,10 @@ altering the proposer for the next checkpoint on Heimdall.
 
 ![Checkpoint Flow.png](checkpoint_flow.png)
 
+From the native staking fork a checkpoint also carries the hash of the Polygon stake list, and
+checkpoints can be signed ahead of Ethereum and signed again. See
+[Polygon-native staking](../../docs/native-staking.md#checkpoints).
+
 ## Flow
 
 ### Checkpoint Proposal
