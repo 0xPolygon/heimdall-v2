@@ -3,6 +3,7 @@ package conn
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 type outboundMessage struct {
@@ -13,6 +14,8 @@ type outboundMessage struct {
 type sendReceipt struct {
 	once     sync.Once
 	callback func(bool)
+	queued   time.Time
+	progress int64
 	written  bool // protected by MConnection.receiptMu
 }
 
@@ -35,7 +38,7 @@ func (c *MConnection) TrySendTracked(chID byte, data []byte, done func(bool)) bo
 		c.receiptMu.Unlock()
 		return false
 	}
-	receipt := &sendReceipt{callback: done}
+	receipt := &sendReceipt{callback: done, queued: time.Now(), progress: c.sendMonitor.Status().Bytes}
 	if c.receipts == nil {
 		c.receipts = make(map[*sendReceipt]struct{})
 	}

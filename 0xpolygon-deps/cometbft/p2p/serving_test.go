@@ -51,6 +51,36 @@ func TestServingTrackedBatch(t *testing.T) {
 		})
 	}
 }
+
+type handoffLease struct {
+	testLease
+	peer      *trackedPeer
+	handedOff []int
+}
+
+func (l *handoffLease) HandedOff() { l.handedOff = append(l.handedOff, len(l.peer.callbacks)) }
+
+func TestServingHandoffAfterQueue(t *testing.T) {
+	for _, failAt := range []int{0, 1, 2} {
+		t.Run(string(rune('0'+failAt)), func(t *testing.T) {
+			p := &trackedPeer{failAt: failAt}
+			l := &handoffLease{testLease: testLease{allow: true}, peer: p}
+			e := Envelope{Message: &pp.PexRequest{}}
+			require.Equal(t, failAt == 0, SendServing(p, l, e, e))
+			queued := 2
+			if failAt > 0 {
+				queued = failAt - 1
+			}
+			require.Equal(t, []int{queued}, l.handedOff, "handoff must follow every queue attempt, exactly once")
+		})
+	}
+	p := &trackedPeer{}
+	l := &handoffLease{peer: p}
+	require.False(t, SendServing(p, l, Envelope{Message: &pp.PexRequest{}}))
+	require.Empty(t, l.handedOff, "a lease that was never prepared is not handed off")
+	require.Equal(t, []bool{false}, l.done)
+}
+
 func TestServingPrepareDenial(t *testing.T) {
 	p := &trackedPeer{}
 	l := &testLease{}

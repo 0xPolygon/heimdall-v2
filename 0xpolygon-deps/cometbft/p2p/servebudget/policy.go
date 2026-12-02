@@ -46,3 +46,8 @@ type Lease interface {
 	Prepare(bytes uint64) bool
 	Finish(written bool)
 }
+
+type HandoffLease interface {
+	Lease
+	HandedOff()
+}

@@ -142,6 +142,9 @@ type MConnConfig struct {
 	// Maximum wait time for pongs
 	PongTimeout time.Duration `mapstructure:"pong_timeout"`
 
+	WriteTimeout       time.Duration `mapstructure:"-"`
+	TrackedSendTimeout time.Duration `mapstructure:"-"`
+
 	// Fuzz connection
 	TestFuzz       bool                   `mapstructure:"test_fuzz"`
 	TestFuzzConfig *config.FuzzConnConfig `mapstructure:"test_fuzz_config"`
@@ -156,6 +159,8 @@ func DefaultMConnConfig() MConnConfig {
 		FlushThrottle:           defaultFlushThrottle,
 		PingInterval:            defaultPingInterval,
 		PongTimeout:             defaultPongTimeout,
+		WriteTimeout:            defaultWriteTimeout,
+		TrackedSendTimeout:      defaultTrackedSendTimeout,
 	}
 }
 
@@ -189,7 +194,7 @@ func NewMConnectionWithConfig(
 	mconn := &MConnection{
 		conn:          conn,
 		bufConnReader: bufio.NewReaderSize(conn, minReadBufferSize),
-		bufConnWriter: bufio.NewWriterSize(conn, minWriteBufferSize),
+		bufConnWriter: bufio.NewWriterSize(newDeadlineWriter(conn, config.WriteTimeout), minWriteBufferSize),
 		sendMonitor:   flow.New(0, 0),
 		recvMonitor:   flow.New(0, 0),
 		send:          make(chan struct{}, 1),
@@ -241,6 +246,7 @@ func (c *MConnection) OnStart() error {
 	c.quitRecvRoutine = make(chan struct{})
 	go c.sendRoutine()
 	go c.recvRoutine()
+	go c.watchReceipts(c.quitSendRoutine)
 	return nil
 }
 
@@ -340,6 +346,9 @@ func (c *MConnection) flush() {
 	c.finishFlushed(err == nil)
 	if err != nil {
 		c.Logger.Debug("MConnection flush failed", "err", err)
+		if c.IsRunning() {
+			c.stopForError(err)
+		}
 	}
 }
 

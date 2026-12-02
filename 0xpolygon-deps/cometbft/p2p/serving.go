@@ -54,7 +54,11 @@ func SendServing(src Peer, lease servebudget.Lease, messages ...Envelope) bool {
 		lease.Finish(false)
 		return false
 	}
-	return sendServingBatch(tracked, lease, messages)
+	sent := sendServingBatch(tracked, lease, messages)
+	if h, ok := lease.(servebudget.HandoffLease); ok {
+		h.HandedOff()
+	}
+	return sent
 }
 
 type trackedSender interface {
