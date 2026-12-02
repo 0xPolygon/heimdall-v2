@@ -124,6 +124,9 @@ type CheckpointProcessor struct {
 	// RootChain abi
 	rootChainAbi *abi.ABI
 
+	// rootChain submits waiting checkpoints. Tests set it in place of the contract caller.
+	rootChain rootChainClient
+
 	// queryTxBytesFromBlock returns the raw bytes of the tx with the given hash
 	// from the block at the given height. Defaults to helper.QueryTxBytesFromBlock;
 	// overridden in tests to assert the height computed for the checkpoint flow.
@@ -171,6 +174,10 @@ func (cp *CheckpointProcessor) RegisterTasks() {
 
 	if err := cp.queueConnector.Server.RegisterTask("sendCheckpointAckToHeimdall", cp.sendCheckpointAckToHeimdall); err != nil {
 		cp.Logger.Error("CheckpointProcessor | RegisterTasks | sendCheckpointAckToHeimdall", "error", err)
+	}
+
+	if err := cp.queueConnector.Server.RegisterTask(waitingCheckpointTask, cp.sendWaitingCheckpointToRootChain); err != nil {
+		cp.Logger.Error("CheckpointProcessor | RegisterTasks | "+waitingCheckpointTask, "error", err)
 	}
 }
 
@@ -238,6 +245,10 @@ func (cp *CheckpointProcessor) sendCheckpointToHeimdall(headerBlockStr string) (
 		}
 
 		latestConfirmedChildBlock := headerNumber - chainmanagerParams.BorChainTxConfirmations
+		if cp.proposeAhead(checkpointContext, latestConfirmedChildBlock) {
+			return nil
+		}
+
 		expectedCheckpointState, err := cp.nextExpectedCheckpoint(checkpointContext, latestConfirmedChildBlock)
 		if err != nil {
 			cp.Logger.Error(errMsgCpCalculatingNextCheckpoint, "error", err)
@@ -424,6 +435,8 @@ func (cp *CheckpointProcessor) handleCheckpointNoAck(ctx context.Context) {
 	if err != nil {
 		return
 	}
+
+	cp.resignOverdue(ctx, checkpointContext.CheckpointParams.CheckpointBufferTime)
 
 	lastCreatedAt, err := cp.getLatestCheckpointTime(ctx, checkpointContext)
 	if err != nil {

@@ -247,6 +247,11 @@ func (hl *HeimdallListener) ProcessBlockEvent(event sdk.StringEvent, blockHeight
 		_, err := hl.sendTask("sendCheckpointToRootchain", blockTaskRetryCount, 0,
 			stringArg(string(eventBytes)), tasks.Arg{Type: "int64", Value: blockHeight})
 		return err
+	case checkpointTypes.EventTypeCheckpointAck, checkpointTypes.EventTypeCheckpointResign:
+		// either can leave a signed checkpoint for Ethereum to accept next
+		_, err := hl.sendTask("sendWaitingCheckpointToRootchain", blockTaskRetryCount, 0,
+			stringArg(string(eventBytes)), tasks.Arg{Type: "int64", Value: blockHeight})
+		return err
 	default:
 		hl.Logger.Debug("HeimdallListener: block event type mismatch", "eventType", event.Type)
 		return nil

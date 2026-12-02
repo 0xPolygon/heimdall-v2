@@ -827,3 +827,35 @@ func TestHeimdallListener_pollEvents(t *testing.T) {
 		require.Equal(t, "12", string(stored))
 	})
 }
+
+// An ack makes the next waiting checkpoint the one Ethereum is to accept, and a checkpoint signed
+// again has new signatures: either sends the bridge to submit the oldest waiting checkpoint.
+func TestHeimdallListenerQueuesWaitingCheckpointSubmission(t *testing.T) {
+	t.Parallel()
+
+	for _, eventType := range []string{checkpointTypes.EventTypeCheckpointAck, checkpointTypes.EventTypeCheckpointResign} {
+		t.Run(eventType, func(t *testing.T) {
+			t.Parallel()
+
+			mockConnector := new(mockQueueConnector)
+			listener := &HeimdallListener{BaseListener: newTestBaseListener(mockConnector)}
+			event := sdk.StringEvent{Type: eventType, Attributes: []sdk.Attribute{{Key: "header-index", Value: "7"}}}
+			eventBytes, err := json.Marshal(event)
+			require.NoError(t, err)
+
+			mockConnector.On("SendTask", mock.MatchedBy(func(sig *tasks.Signature) bool {
+				return sig.Name == "sendWaitingCheckpointToRootchain" &&
+					len(sig.Args) == 2 &&
+					sig.Args[0].Value == string(eventBytes) &&
+					sig.Args[1].Value == int64(55) &&
+					sig.RetryCount == 3
+			})).Return(nil, nil).Once()
+			require.NoError(t, listener.ProcessBlockEvent(event, 55))
+
+			// a task that could not be queued is reported, so the block is read again
+			mockConnector.On("SendTask", mock.Anything).Return(nil, errors.New("queue down")).Once()
+			require.Error(t, listener.ProcessBlockEvent(event, 55))
+			mockConnector.AssertExpectations(t)
+		})
+	}
+}

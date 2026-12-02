@@ -7,7 +7,6 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
-	"github.com/0xPolygon/heimdall-v2/bridge/util"
 	"github.com/0xPolygon/heimdall-v2/helper"
 	checkpointtypes "github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
@@ -16,17 +15,12 @@ import (
 // checkpointSubmission returns what validators signed for the checkpoint with the given fields,
 // and the data to submit it to Ethereum with.
 func (cp *CheckpointProcessor) checkpointSubmission(fields []byte) (signedData, calldata []byte, err error) {
-	response, err := helper.FetchFromAPI(helper.GetHeimdallServerEndpoint(util.SignedCheckpointsURL))
+	signed, err := cp.signedCheckpoints()
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var signed checkpointtypes.QuerySignedCheckpointsResponse
-	if err := cp.cliCtx.Codec.UnmarshalJSON(response, &signed); err != nil {
-		return nil, nil, err
-	}
-
-	signedData, calldata = checkpointData(fields, &signed, !helper.IsLegacyRootChain())
+	signedData, calldata = checkpointData(fields, signed, !helper.IsLegacyRootChain())
 
 	return signedData, calldata, nil
 }
@@ -41,19 +35,25 @@ func checkpointData(fields []byte, signed *checkpointtypes.QuerySignedCheckpoint
 		if !bytes.HasPrefix(candidate.SignData, fields) {
 			continue
 		}
-		if !withList {
-			return candidate.SignData, candidate.SignData
-		}
-
-		var previous stakeTypes.StakeList
-		if signed.AcceptedStakeList != nil {
-			previous = *signed.AcceptedStakeList
-		}
-
-		return candidate.SignData, slices.Concat(candidate.SignData, previous.Encode())
+		return candidate.SignData, submissionCalldata(candidate.SignData, signed.AcceptedStakeList, withList)
 	}
 
 	return fields, fields
+}
+
+// submissionCalldata returns what Ethereum is given for a checkpoint signed since the fork: the
+// signed bytes and, when withList is set, the Polygon stake list it holds, empty until it has one.
+func submissionCalldata(signData []byte, accepted *stakeTypes.StakeList, withList bool) []byte {
+	if !withList {
+		return signData
+	}
+
+	var previous stakeTypes.StakeList
+	if accepted != nil {
+		previous = *accepted
+	}
+
+	return slices.Concat(signData, previous.Encode())
 }
 
 // polygonRewardsBridger makes the StakeManager call that bridges the Polygon reward shares.
