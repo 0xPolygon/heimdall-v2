@@ -66,6 +66,8 @@ func NewProcessorService(
 
 	// initialize staking processor
 	stakingProcessor := NewStakingProcessor(&contractCaller.StakingInfoABI)
+	stakingProcessor.polygonStakingAbi = &contractCaller.PolygonStakingABI
+	stakingProcessor.receiptOf = contractCaller.GetMainTxReceipt
 	stakingProcessor.BaseProcessor = *NewBaseProcessor(queueConnector, httpClient, txBroadcaster, contractCaller, "staking")
 
 	// initialize clerk processor

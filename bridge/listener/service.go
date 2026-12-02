@@ -44,6 +44,10 @@ func NewListenerService(cliCtx client.Context, queueConnector *queue.Connector, 
 	borChainListener.BaseListener = *NewBaseListener(cliCtx, queueConnector, httpClient, helper.GetBorClient(), borChainListenerStr, borChainListener)
 	listenerService.listeners = append(listenerService.listeners, borChainListener)
 
+	polygonStakingListener := NewPolygonStakingListener(&contractCaller.PolygonStakingABI)
+	polygonStakingListener.BaseListener = *NewBaseListener(cliCtx, queueConnector, httpClient, helper.GetBorClient(), polygonStakingListenerStr, nil)
+	listenerService.listeners = append(listenerService.listeners, polygonStakingListener)
+
 	heimdallListener := &HeimdallListener{}
 	heimdallListener.BaseListener = *NewBaseListener(cliCtx, queueConnector, httpClient, nil, heimdallListenerStr, nil)
 	listenerService.listeners = append(listenerService.listeners, heimdallListener)

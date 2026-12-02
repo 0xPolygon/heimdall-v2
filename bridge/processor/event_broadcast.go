@@ -88,6 +88,6 @@ func eventPayload(msg sdk.Msg) (proto.Message, bool) {
 		cloned.From = ""
 		return &cloned, true
 	default:
-		return nil, false
+		return nativeStakingPayload(msg)
 	}
 }

@@ -49,7 +49,11 @@ const (
 // StakingProcessor - process staking related events
 type StakingProcessor struct {
 	BaseProcessor
-	stakingInfoAbi *abi.ABI
+	stakingInfoAbi    *abi.ABI
+	polygonStakingAbi *abi.ABI
+
+	// receiptOf fetches an Ethereum transaction's receipt.
+	receiptOf func(ctx context.Context, txHash common.Hash) (*types.Receipt, error)
 }
 
 // NewStakingProcessor adds the abi to staking processor
@@ -83,6 +87,10 @@ func (sp *StakingProcessor) RegisterTasks() {
 
 	if err := sp.queueConnector.Server.RegisterTask("sendSignerChangeToHeimdall", sp.sendSignerChangeToHeimdall); err != nil {
 		sp.Logger.Error("StakingProcessor | RegisterTasks | sendSignerChangeToHeimdall", "error", err)
+	}
+
+	if err := sp.queueConnector.Server.RegisterTask(polygonStakingTask, sp.sendPolygonStakingEventToHeimdall); err != nil {
+		sp.Logger.Error("StakingProcessor | RegisterTasks | "+polygonStakingTask, "error", err)
 	}
 }
 
@@ -305,16 +313,7 @@ func (sp *StakingProcessor) sendStakeUpdateToHeimdall(ctx context.Context, event
 			return fmt.Errorf("%s: %w", errMsgConvertingAddress, err)
 		}
 
-		// msg validator update
-		msg, err := stakingTypes.NewMsgStakeUpdate(
-			address,
-			event.ValidatorId.Uint64(),
-			math.NewIntFromBigInt(event.NewAmount),
-			vLog.TxHash.Bytes(),
-			uint64(vLog.Index),
-			vLog.BlockNumber,
-			event.Nonce.Uint64(),
-		)
+		msg, err := sp.stakeUpdateMsg(ctx, address, event, &vLog)
 		if err != nil {
 			sp.Logger.Error(errMsgCreatingMsg, "error", err)
 			return err

@@ -33,10 +33,12 @@ type broadcastResult struct {
 	response *sdk.TxResponse
 	err      error
 	calls    int
+	last     sdk.Msg
 }
 
-func (b *broadcastResult) BroadcastToHeimdall(context.Context, sdk.Msg, interface{}) (*sdk.TxResponse, error) {
+func (b *broadcastResult) BroadcastToHeimdall(_ context.Context, msg sdk.Msg, _ interface{}) (*sdk.TxResponse, error) {
 	b.calls++
+	b.last = msg
 	return b.response, b.err
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"strconv"
 	"time"
 
@@ -21,41 +20,6 @@ import (
 
 var stakeMigrationMethod = sdk.MsgTypeURL(&types.MsgStakeMigration{})
 
-// migration is a StakeMigrated or ValidatorMigrated event that EventsHub logged for a validator's
-// stake update.
-type migration struct {
-	logIndex  uint64
-	amount    *big.Int
-	validator bool
-}
-
-// findMigrations returns the migration events in the receipt that belong to the validator's
-// stake update with the given Ethereum nonce. A stake update with one beside it is a migration,
-// and one without is not: both handlers check the receipt for it, so a migration cannot be
-// applied as an unbond, nor an unbond as a migration.
-func (k *Keeper) findMigrations(receipt *ethTypes.Receipt, valID, nonce uint64) []migration {
-	hub := helper.GetEventsHubAddress()
-
-	var found []migration
-	for _, log := range receipt.Logs {
-		// Most logs of a staking transaction are not EventsHub's. The decoders would refuse them
-		// too, after searching the receipt for each.
-		if log.Address != common.HexToAddress(hub) {
-			continue
-		}
-
-		index := uint64(log.Index)
-		if event, err := k.contractCaller.DecodeStakeMigratedEvent(hub, receipt, index); err == nil && eventIs(valID, nonce, event.ValidatorId, event.Nonce) {
-			found = append(found, migration{logIndex: index, amount: event.Amount})
-		}
-		if event, err := k.contractCaller.DecodeValidatorMigratedEvent(hub, receipt, index); err == nil && eventIs(valID, nonce, event.ValidatorId, event.Nonce) {
-			found = append(found, migration{logIndex: index, amount: event.Amount, validator: true})
-		}
-	}
-
-	return found
-}
-
 // isMigration reports whether the stake update in the receipt has a migration event beside it.
 // Before the native staking fork, and on a network with no EventsHub set, nothing can migrate.
 func (k *Keeper) isMigration(ctx sdk.Context, receipt *ethTypes.Receipt, valID, nonce uint64) bool {
@@ -63,7 +27,7 @@ func (k *Keeper) isMigration(ctx sdk.Context, receipt *ethTypes.Receipt, valID, 
 		return false
 	}
 
-	return len(k.findMigrations(receipt, valID, nonce)) > 0
+	return len(helper.FindStakeMigrations(k.contractCaller, receipt, valID, nonce)) > 0
 }
 
 // SideHandleMsgStakeMigration votes YES when the Ethereum receipt holds the stake update and
@@ -107,11 +71,11 @@ func (s *sideMsgServer) verifyStakeMigration(ctx sdk.Context, msgI sdk.Msg) erro
 		return errors.New("message does not match the stake update in the receipt")
 	}
 
-	migrations := s.k.findMigrations(receipt, msg.ValId, msg.Nonce)
+	migrations := helper.FindStakeMigrations(s.k.contractCaller, receipt, msg.ValId, msg.Nonce)
 	if len(migrations) != 1 {
 		return fmt.Errorf("the stake update has %d migration events beside it, not one", len(migrations))
 	}
-	if m := migrations[0]; m.logIndex != msg.MigrationLogIndex || m.validator != msg.ValidatorMigration || m.amount.Cmp(msg.MigratedAmount.BigInt()) != 0 {
+	if m := migrations[0]; m.LogIndex != msg.MigrationLogIndex || m.Validator != msg.ValidatorMigration || m.Amount.Cmp(msg.MigratedAmount.BigInt()) != 0 {
 		return errors.New("message does not match the migration event in the receipt")
 	}
 
