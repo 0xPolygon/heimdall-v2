@@ -423,6 +423,8 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 					}
 
 					nonRpVoteExt = packExtensionWithVote(app.checkpointSignBytes(ctx, req.Height, checkpointMsg))
+				} else if signBytes := app.CheckpointKeeper.ResignBytes(ctx, msg); res == sidetxs.Vote_VOTE_YES && signBytes != nil {
+					nonRpVoteExt = packExtensionWithVote(signBytes)
 				}
 
 				// add the side handler results (YES/NO/UNSPECIFIED votes) to the side tx response
@@ -959,7 +961,7 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 			msgs := decodedTx.GetMsgs()
 			executedPostHandlers := 0
 			for _, msg := range msgs {
-				if checkpointTypes.IsCheckpointMsg(msg) && checkpointTxHash != txHash {
+				if checkpointTypes.CarriesCheckpointSignatures(msg) && checkpointTxHash != txHash {
 					logger.Debug("Skipping checkpoint message since it is not the one that generated the signatures", "msg", msg)
 					continue
 				}
@@ -1034,6 +1036,9 @@ func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs 
 	txHash := findCheckpointTx(txs, majorityExt[1:], app, func(msg *checkpointTypes.MsgCheckpoint) []byte {
 		return app.checkpointSignBytes(ctx, txHeight, msg)
 	}, app.Logger())
+	if txHash == "" && helper.IsNativeStaking(txHeight) {
+		return app.resignTx(ctx, txs, majorityExt[1:])
+	}
 	if txHash == "" || !approved[txHash] || !helper.IsNativeStaking(txHeight) {
 		return txHash
 	}
@@ -1046,6 +1051,25 @@ func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs 
 		metrics.RecordCheckpointSignerShortfall()
 	}
 	app.Logger().Error("Not finishing a checkpoint whose signers are not known to hold enough of what Ethereum will count", "txHash", txHash, "error", err)
+
+	return ""
+}
+
+// resignTx returns the hash of the transaction in the previous block that had the oldest waiting
+// checkpoint signed again with the given bytes, or "" when there is none. Its signatures add to
+// the ones the checkpoint has, so they need no majority of their own on Ethereum.
+func (app *HeimdallApp) resignTx(ctx sdk.Context, txs [][]byte, signed []byte) string {
+	for _, rawTx := range txs {
+		tx, err := app.TxDecode(rawTx)
+		if err != nil {
+			continue
+		}
+		for _, msg := range tx.GetMsgs() {
+			if signBytes := app.CheckpointKeeper.ResignBytes(ctx, msg); signBytes != nil && bytes.Equal(signBytes, signed) {
+				return common.Bytes2Hex(cmtTypes.Tx(rawTx).Hash())
+			}
+		}
+	}
 
 	return ""
 }

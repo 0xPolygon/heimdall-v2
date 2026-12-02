@@ -627,3 +627,23 @@ func TestIsCheckpointMsg(t *testing.T) {
 		require.False(t, isCheckpoint)
 	})
 }
+
+func TestMsgCpResign(t *testing.T) {
+	t.Parallel()
+
+	const from = "0x1234567890123456789012345678901234567890"
+	msg := types.NewMsgCpResign("1234567890123456789012345678901234567890", 7)
+	require.Equal(t, from, msg.From)
+	require.Equal(t, uint64(7), msg.Number)
+	require.NoError(t, msg.ValidateBasic())
+
+	require.ErrorIs(t, types.NewMsgCpResign(from, 0).ValidateBasic(), types.ErrInvalidMsg)
+	require.ErrorIs(t, types.MsgCpResign{From: "", Number: 7}.ValidateBasic(), types.ErrInvalidMsg)
+	require.ErrorIs(t, types.MsgCpResign{From: "not hex", Number: 7}.ValidateBasic(), types.ErrInvalidMsg)
+
+	// validators sign checkpoint bytes for a new checkpoint and for one signed again
+	require.True(t, types.CarriesCheckpointSignatures(msg))
+	require.True(t, types.CarriesCheckpointSignatures(&types.MsgCheckpoint{}))
+	require.False(t, types.CarriesCheckpointSignatures(&types.MsgCpAck{}))
+	require.False(t, types.IsCheckpointMsg(msg))
+}

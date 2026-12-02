@@ -32,6 +32,9 @@ type stakingEnv struct {
 	// the accepted list the stake module was last asked to weigh with
 	weighedWith *stakeTypes.StakeList
 	stakeErr    error
+	// how many times the checkpoint proposer changed
+	rotations int
+	proposer  string
 }
 
 func (s *KeeperTestSuite) setupStaking() *stakingEnv {
@@ -41,8 +44,12 @@ func (s *KeeperTestSuite) setupStaking() *stakingEnv {
 	s.T().Cleanup(func() { helper.SetNativeStakingHeight(0) })
 
 	validatorSet := stakeSim.GetRandomValidatorSet(2)
+	env.proposer = validatorSet.Proposer.Signer
 	s.stakeKeeper.EXPECT().GetValidatorSet(gomock.Any()).AnyTimes().Return(validatorSet, nil)
-	s.stakeKeeper.EXPECT().IncrementAccum(gomock.Any(), gomock.Any()).AnyTimes().Return(nil)
+	s.stakeKeeper.EXPECT().IncrementAccum(gomock.Any(), 1).AnyTimes().DoAndReturn(func(context.Context, int) error {
+		env.rotations++
+		return env.stakeErr
+	})
 	s.stakeKeeper.EXPECT().StakeListAt(gomock.Any(), gomock.Any()).AnyTimes().DoAndReturn(func(_ context.Context, height uint64) (stakeTypes.StakeList, error) {
 		return env.lists[height], env.stakeErr
 	})
@@ -82,7 +89,11 @@ func (e *stakingEnv) sign(checkpoint types.Checkpoint, txHeight int64) error {
 const ackNumber = 10000
 
 func (e *stakingEnv) ack(checkpoint types.Checkpoint) error {
-	msg := types.NewMsgCpAck(common.Address{1}.Hex(), ackNumber, checkpoint.Proposer, checkpoint.StartBlock, checkpoint.EndBlock, checkpoint.RootHash)
+	return e.ackAs(checkpoint, ackNumber)
+}
+
+func (e *stakingEnv) ackAs(checkpoint types.Checkpoint, number uint64) error {
+	msg := types.NewMsgCpAck(common.Address{1}.Hex(), number, checkpoint.Proposer, checkpoint.StartBlock, checkpoint.EndBlock, checkpoint.RootHash)
 	return e.post(&msg, 50)
 }
 

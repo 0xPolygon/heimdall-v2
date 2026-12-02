@@ -57,8 +57,13 @@ func (srv msgServer) Checkpoint(ctx context.Context, msg *types.MsgCheckpoint) (
 		return nil, err
 	}
 
+	ahead, err := srv.roomAhead(ctx)
+	if err != nil {
+		return nil, errorsmod.Wrap(types.ErrNoAck, err.Error())
+	}
+
 	checkpointBuffer, err := srv.GetCheckpointFromBuffer(ctx)
-	if err == nil {
+	if err == nil && !ahead {
 		checkpointBufferTime := uint64(params.CheckpointBufferTime.Seconds())
 
 		if checkpointBuffer.Timestamp == 0 || isCheckpointBufferExpired(checkpointBuffer, timeStamp, checkpointBufferTime) {
@@ -75,8 +80,8 @@ func (srv msgServer) Checkpoint(ctx context.Context, msg *types.MsgCheckpoint) (
 		}
 	}
 
-	// fetch the last checkpoint from the store
-	if lastCheckpoint, err := srv.GetLastCheckpoint(ctx); err == nil {
+	// fetch the checkpoint the new one continues
+	if lastCheckpoint, err := srv.checkpointTip(ctx); err == nil {
 		// check if the new checkpoint's start block starts from the current tip
 		if lastCheckpoint.EndBlock+1 != msg.StartBlock {
 			logger.Error("Checkpoint not in continuity",

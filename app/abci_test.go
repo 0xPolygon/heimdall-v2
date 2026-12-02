@@ -3519,6 +3519,54 @@ func TestFinishedCheckpointTx(t *testing.T) {
 	require.Equal(t, msg.GetSideSignBytes(), app.checkpointSignBytes(ctx, forkHeight, msg))
 }
 
+// A checkpoint that waits for Ethereum can be signed again: validators sign the bytes they signed
+// for it before, and the transaction that asked is the one whose signatures are stored.
+func TestResignTx(t *testing.T) {
+	priv, app, ctx, _ := SetupAppWithABCICtx(t)
+
+	const forkHeight = 50
+	helper.SetNativeStakingHeight(forkHeight)
+	t.Cleanup(func() { helper.SetNativeStakingHeight(0) })
+
+	signData := bytes.Repeat([]byte{0xab}, 224)
+	genesis := app.CheckpointKeeper.ExportGenesis(ctx)
+	genesis.AcceptedStakeList = &stakeTypes.StakeList{}
+	genesis.SignedCheckpoints = []types.SignedCheckpoint{{
+		Checkpoint: types.Checkpoint{Id: 7, StartBlock: 100, EndBlock: 200, RootHash: common.Hash{1}.Bytes()},
+		SignData:   signData,
+	}}
+	app.CheckpointKeeper.InitGenesis(ctx, genesis)
+
+	hashOf := func(msg sdk.Msg) ([]byte, string) {
+		txBytes, err := buildSignedTx(msg, ctx, priv, app)
+		require.NoError(t, err)
+		return txBytes, common.Bytes2Hex(cmtTypes.Tx(txBytes).Hash())
+	}
+	from := priv.PubKey().Address().String()
+	resign, resignHash := hashOf(types.NewMsgCpResign(from, 7))
+	notOldest, _ := hashOf(types.NewMsgCpResign(from, 8))
+	other, _ := hashOf(&types.MsgCpAck{From: from, Number: 7})
+	txs := [][]byte{{0xff}, other, notOldest, resign}
+
+	signed := packExtensionWithVote(signData)
+	// its signatures add to the ones the checkpoint has: they need no majority on Ethereum
+	votes := []abci.ExtendedVoteInfo{{
+		Validator:          abci.Validator{Address: common.Address{0x51}.Bytes()},
+		NonRpVoteExtension: signed,
+		BlockIdFlag:        cmtproto.BlockIDFlagCommit,
+	}}
+	finished := func(height int64, txs [][]byte, extension []byte) string {
+		return app.finishedCheckpointTx(ctx.WithBlockHeight(height), height, txs, extension, votes, map[string]bool{resignHash: true})
+	}
+
+	require.Equal(t, signData, app.CheckpointKeeper.ResignBytes(ctx.WithBlockHeight(forkHeight), types.NewMsgCpResign(from, 7)))
+	require.Nil(t, app.CheckpointKeeper.ResignBytes(ctx.WithBlockHeight(forkHeight-1), types.NewMsgCpResign(from, 7)), "nothing waits before the fork")
+	require.Equal(t, resignHash, finished(forkHeight+1, txs, signed))
+	require.Empty(t, finished(forkHeight, txs, signed), "a transaction voted on before the fork")
+	require.Empty(t, finished(forkHeight+1, txs[:3], signed), "no transaction asked for these bytes")
+	require.Empty(t, finished(forkHeight+1, txs, packExtensionWithVote(bytes.Repeat([]byte{0xcd}, 224))), "other bytes were signed")
+}
+
 // The stake module reads which Bor blocks are final from the milestone module. A Polygon staking
 // event that has passed every stateless check reaches that lookup.
 func TestStakeKeeperReadsMilestones(t *testing.T) {

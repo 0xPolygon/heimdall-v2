@@ -60,18 +60,20 @@ func (k *Keeper) GetSignedCheckpoints(ctx context.Context) ([]types.SignedCheckp
 		signed = append(signed, checkpoint)
 		return false, nil
 	})
+	sortSignedCheckpoints(signed)
 
 	return signed, err
 }
 
 // SignedByEthereumMajority reports whether the signers hold more than two thirds of the stake
 // Ethereum will count for the next checkpoint: its ledger and, once it uses one, the Polygon
-// stake list of the last checkpoint it accepted. Ethereum checks a checkpoint against that, not
-// against Heimdall's voting power, so a checkpoint that falls short is not worth submitting.
+// stake list of the checkpoint before, which it will have accepted by then. Ethereum checks a
+// checkpoint against that, not against Heimdall's voting power, so a checkpoint that falls short
+// is not worth submitting.
 func (k *Keeper) SignedByEthereumMajority(ctx context.Context, signatures types.CheckpointSignatures) (bool, error) {
-	accepted, errAccepted := k.GetAcceptedStakeList(ctx)
-	weights, errWeights := k.stakeKeeper.CheckpointWeights(ctx, accepted)
-	if err := errors.Join(errAccepted, errWeights); err != nil {
+	previous, errPrevious := k.previousStakeList(ctx)
+	weights, errWeights := k.stakeKeeper.CheckpointWeights(ctx, previous)
+	if err := errors.Join(errPrevious, errWeights); err != nil {
 		return false, err
 	}
 
@@ -106,11 +108,18 @@ func (k *Keeper) recordSignedCheckpoint(ctx sdk.Context, msg *types.MsgCheckpoin
 	if err != nil {
 		return err
 	}
-	signed := types.SignedCheckpoint{Checkpoint: checkpoint, SignData: signBytesWithList(msg, list), StakeList: list}
+	// the app stored the signatures of the transaction before running its post-handler
+	signatures, errSignatures := k.GetCheckpointSignatures(ctx)
+	ahead, errAhead := k.isSignedAhead(ctx)
+	if err := errors.Join(errSignatures, errAhead); err != nil {
+		return err
+	}
+	signed := types.SignedCheckpoint{Checkpoint: checkpoint, SignData: signBytesWithList(msg, list), StakeList: list, Signatures: signatures.Signatures}
 
 	return errors.Join(
 		k.signedCheckpoints.Set(ctx, signedCheckpointKey(signed), signed),
 		k.stakeKeeper.ApplySignedStakeList(ctx, list),
+		k.rotateProposerIf(ctx, ahead),
 	)
 }
 
@@ -120,14 +129,19 @@ func signedCheckpointKey(signed types.SignedCheckpoint) string {
 }
 
 // acceptSignedCheckpoint replaces the buffered checkpoint with the signed checkpoint that an ack
-// from Ethereum names, and records its Polygon stake list as the one Ethereum now holds. It does
-// nothing when no checkpoint has been signed since the native staking fork. An ack for a
-// checkpoint that is none of the signed ones fails: Heimdall would not know which list Ethereum
-// weighs the next checkpoint with.
-func (k *Keeper) acceptSignedCheckpoint(ctx context.Context, buffered *types.Checkpoint, msg *types.MsgCpAck) error {
-	signed, err := k.GetSignedCheckpoints(ctx)
-	if err != nil || len(signed) == 0 {
-		return err
+// from Ethereum names, and records its Polygon stake list as the one Ethereum now holds. It
+// reports whether checkpoints were signed ahead of Ethereum before the ack. Then only the oldest
+// can have been accepted and the others keep waiting; otherwise the others replaced each other
+// and go. An ack for a signed checkpoint it cannot be for fails: Heimdall would not know which
+// list Ethereum weighs the next checkpoint with.
+func (k *Keeper) acceptSignedCheckpoint(ctx context.Context, buffered *types.Checkpoint, msg *types.MsgCpAck) (bool, error) {
+	signed, errSigned := k.GetSignedCheckpoints(ctx)
+	ahead, errAhead := k.isSignedAhead(ctx)
+	if err := errors.Join(errSigned, errAhead); err != nil || len(signed) == 0 {
+		return ahead, err
+	}
+	if ahead {
+		signed = signed[:1]
 	}
 
 	for _, candidate := range signed {
@@ -138,12 +152,22 @@ func (k *Keeper) acceptSignedCheckpoint(ctx context.Context, buffered *types.Che
 
 		*buffered = checkpoint
 
-		return errors.Join(
+		return ahead, errors.Join(
 			k.stakeKeeper.AcceptStakeList(ctx, candidate.StakeList),
 			k.acceptedStakeList.Set(ctx, candidate.StakeList),
-			k.signedCheckpoints.Clear(ctx, nil),
+			k.removeAccepted(ctx, candidate, ahead),
 		)
 	}
 
-	return errors.New("ack is for none of the signed checkpoints")
+	return ahead, errors.New("ack is for none of the signed checkpoints it can be for")
+}
+
+// removeAccepted drops the accepted checkpoint from the signed ones, and with it the ones that
+// replaced each other when checkpoints were not signed ahead.
+func (k *Keeper) removeAccepted(ctx context.Context, accepted types.SignedCheckpoint, ahead bool) error {
+	if ahead {
+		return k.signedCheckpoints.Remove(ctx, signedCheckpointKey(accepted))
+	}
+
+	return k.signedCheckpoints.Clear(ctx, nil)
 }

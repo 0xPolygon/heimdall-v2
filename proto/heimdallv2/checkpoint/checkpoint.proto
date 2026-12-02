@@ -6,6 +6,7 @@ import "google/protobuf/duration.proto";
 
 import "cosmos_proto/cosmos.proto";
 import "amino/amino.proto";
+import "heimdallv2/checkpoint/checkpoint_signatures.proto";
 import "heimdallv2/stake/native_staking.proto";
 
 option go_package = "github.com/0xPolygon/heimdall-v2/x/checkpoint/types";
@@ -66,5 +67,9 @@ message SignedCheckpoint {
   // The Polygon stake list whose hash the checkpoint carries. Once Ethereum
   // accepts the checkpoint, it weighs the next one's signatures with it.
   heimdallv2.stake.StakeList stake_list = 3
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // The signatures over sign_data, at most one per validator. Signing the
+  // checkpoint again adds to them.
+  repeated CheckpointSignature signatures = 4
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }

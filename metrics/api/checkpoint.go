@@ -19,15 +19,18 @@ const (
 	CheckpointMethod             = "Checkpoint"
 	CheckpointAckMethod          = "CheckpointAck"
 	CheckpointNoAckMethod        = "CheckpointNoAck"
+	CheckpointResignMethod       = "CheckpointResign"
 	CheckpointUpdateParamsMethod = "UpdateParams"
 
 	// Side message handler methods.
 
-	SideHandleMsgCheckpointMethod    = "SideHandleMsgCheckpoint"
-	SideHandleMsgCheckpointAckMethod = "SideHandleMsgCheckpointAck"
+	SideHandleMsgCheckpointMethod       = "SideHandleMsgCheckpoint"
+	SideHandleMsgCheckpointAckMethod    = "SideHandleMsgCheckpointAck"
+	SideHandleMsgCheckpointResignMethod = "SideHandleMsgCheckpointResign"
 
 	// Post message handler methods.
 
-	PostHandleMsgCheckpointMethod    = "PostHandleMsgCheckpoint"
-	PostHandleMsgCheckpointAckMethod = "PostHandleMsgCheckpointAck"
+	PostHandleMsgCheckpointMethod       = "PostHandleMsgCheckpoint"
+	PostHandleMsgCheckpointAckMethod    = "PostHandleMsgCheckpointAck"
+	PostHandleMsgCheckpointResignMethod = "PostHandleMsgCheckpointResign"
 )

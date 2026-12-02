@@ -34,8 +34,9 @@ type rootChainHeaderInfo struct {
 }
 
 var (
-	checkpointTypeUrl    = sdk.MsgTypeURL(&types.MsgCheckpoint{})
-	checkpointAckTypeUrl = sdk.MsgTypeURL(&types.MsgCpAck{})
+	checkpointTypeUrl       = sdk.MsgTypeURL(&types.MsgCheckpoint{})
+	checkpointAckTypeUrl    = sdk.MsgTypeURL(&types.MsgCpAck{})
+	checkpointResignTypeUrl = sdk.MsgTypeURL(&types.MsgCpResign{})
 )
 
 // NewSideMsgServerImpl returns an implementation of the checkpoint sideMsgServer interface
@@ -51,6 +52,8 @@ func (srv *sideMsgServer) SideTxHandler(methodName string) sidetxs.SideTxHandler
 		return srv.SideHandleMsgCheckpoint
 	case checkpointAckTypeUrl:
 		return srv.SideHandleMsgCheckpointAck
+	case checkpointResignTypeUrl:
+		return srv.SideHandleMsgCheckpointResign
 	default:
 		return nil
 	}
@@ -63,6 +66,8 @@ func (srv *sideMsgServer) PostTxHandler(methodName string) sidetxs.PostTxHandler
 		return srv.PostHandleMsgCheckpoint
 	case checkpointAckTypeUrl:
 		return srv.PostHandleMsgCheckpointAck
+	case checkpointResignTypeUrl:
+		return srv.PostHandleMsgCheckpointResign
 	default:
 		return nil
 	}
@@ -119,7 +124,7 @@ func (srv *sideMsgServer) SideHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 	}
 
 	// validate checkpoint number
-	if lastCheckpoint, err := srv.GetLastCheckpoint(ctx); err == nil {
+	if lastCheckpoint, err := srv.checkpointTip(ctx); err == nil {
 		// check if the new checkpoint's start block starts from the current tip
 		if lastCheckpoint.EndBlock+1 != msg.StartBlock {
 			logger.Error("Checkpoint not in continuity in checkpoint side handler",
@@ -402,8 +407,8 @@ func (srv *sideMsgServer) PostHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 		return errors.New(hmTypes.ErrMsgSideTxRejected)
 	}
 
-	// fetch the last checkpoint from the store
-	lastCheckpoint, err := srv.GetLastCheckpoint(ctx)
+	// fetch the checkpoint the new one continues
+	lastCheckpoint, err := srv.checkpointTip(ctx)
 	if err == nil {
 		// check if the new checkpoint's start block starts from the current tip
 		if lastCheckpoint.EndBlock+1 != msg.StartBlock {
@@ -452,7 +457,7 @@ func (srv *sideMsgServer) PostHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 		BorChainId: msg.BorChainId,
 		Timestamp:  timeStamp,
 	}
-	if err = srv.SetCheckpointBuffer(ctx, checkpointBuffer); err != nil {
+	if err = srv.bufferSigned(ctx, checkpointBuffer); err != nil {
 		logger.Error("Failed to set checkpoint buffer", "Error", err)
 		return err
 	}
@@ -524,7 +529,8 @@ func (srv *sideMsgServer) PostHandleMsgCheckpointAck(ctx sdk.Context, sdkMsg sdk
 	}
 
 	// Ethereum may have accepted an earlier signed checkpoint than the buffered one
-	if err = srv.acceptSignedCheckpoint(ctx, &checkpointObj, msg); err != nil {
+	ahead, err := srv.acceptSignedCheckpoint(ctx, &checkpointObj, msg)
+	if err != nil {
 		return err
 	}
 
@@ -572,7 +578,7 @@ func (srv *sideMsgServer) PostHandleMsgCheckpointAck(ctx sdk.Context, sdkMsg sdk
 	)
 
 	// flush buffer
-	err = srv.FlushCheckpointBuffer(ctx)
+	err = srv.flushAcked(ctx)
 	if err != nil {
 		logger.Error("Error while flushing buffer", hmTypes.LogKeyError, err)
 		return err
@@ -588,7 +594,7 @@ func (srv *sideMsgServer) PostHandleMsgCheckpointAck(ctx sdk.Context, sdkMsg sdk
 	}
 
 	// increment accum (selects new proposer)
-	err = srv.stakeKeeper.IncrementAccum(ctx, 1)
+	err = srv.rotateProposerIf(ctx, !ahead)
 	if err != nil {
 		logger.Error("Error while incrementing accum", "err", err)
 		return err

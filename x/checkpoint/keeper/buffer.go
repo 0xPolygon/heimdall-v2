@@ -38,6 +38,10 @@ func (k *Keeper) checkBufferReplacement(ctx sdk.Context, buffered types.Checkpoi
 
 // checkReplaceableBuffer applies checkBufferReplacement to the stored buffer at the block's time.
 func (k *Keeper) checkReplaceableBuffer(ctx sdk.Context) error {
+	// A checkpoint signed ahead of Ethereum replaces none: it needs room, not an empty buffer.
+	if ahead, err := k.roomAhead(ctx); ahead || err != nil {
+		return err
+	}
 	buffered, err := k.GetCheckpointFromBuffer(ctx)
 	if err != nil {
 		return err
@@ -49,6 +53,9 @@ func (k *Keeper) checkReplaceableBuffer(ctx sdk.Context) error {
 // Voters at txHeight read the state committed at txHeight-1, so they never judged a buffer installed
 // at txHeight or later, and their YES can't stand in for its expiry.
 func (k *Keeper) checkVotedBufferReplacement(ctx sdk.Context, buffered types.Checkpoint, exists bool, txHeight int64, now uint64) error {
+	if ahead, err := k.roomAhead(ctx); ahead || err != nil {
+		return err
+	}
 	purley := helper.IsPurley(txHeight)
 	if err := k.checkBufferReplacement(ctx, buffered, exists, purley, now); err != nil {
 		return err

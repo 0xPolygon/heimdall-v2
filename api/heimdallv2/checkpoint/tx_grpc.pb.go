@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_Checkpoint_FullMethodName      = "/heimdallv2.checkpoint.Msg/Checkpoint"
-	Msg_CheckpointAck_FullMethodName   = "/heimdallv2.checkpoint.Msg/CheckpointAck"
-	Msg_CheckpointNoAck_FullMethodName = "/heimdallv2.checkpoint.Msg/CheckpointNoAck"
-	Msg_UpdateParams_FullMethodName    = "/heimdallv2.checkpoint.Msg/UpdateParams"
+	Msg_Checkpoint_FullMethodName       = "/heimdallv2.checkpoint.Msg/Checkpoint"
+	Msg_CheckpointAck_FullMethodName    = "/heimdallv2.checkpoint.Msg/CheckpointAck"
+	Msg_CheckpointNoAck_FullMethodName  = "/heimdallv2.checkpoint.Msg/CheckpointNoAck"
+	Msg_CheckpointResign_FullMethodName = "/heimdallv2.checkpoint.Msg/CheckpointResign"
+	Msg_UpdateParams_FullMethodName     = "/heimdallv2.checkpoint.Msg/UpdateParams"
 )
 
 // MsgClient is the client API for Msg service.
@@ -35,6 +36,9 @@ type MsgClient interface {
 	CheckpointAck(ctx context.Context, in *MsgCpAck, opts ...grpc.CallOption) (*MsgCpAckResponse, error)
 	// CheckpointNoAck defines a method for validators to reject a checkpoint.
 	CheckpointNoAck(ctx context.Context, in *MsgCpNoAck, opts ...grpc.CallOption) (*MsgCheckpointNoAckResponse, error)
+	// CheckpointResign defines a method for the current proposer to have a
+	// signed checkpoint that Ethereum has not accepted signed again.
+	CheckpointResign(ctx context.Context, in *MsgCpResign, opts ...grpc.CallOption) (*MsgCpResignResponse, error)
 	// UpdateParams defines a method for updating checkpoint module parameters.
 	// Only the governance authority can execute this.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
@@ -75,6 +79,15 @@ func (c *msgClient) CheckpointNoAck(ctx context.Context, in *MsgCpNoAck, opts ..
 	return out, nil
 }
 
+func (c *msgClient) CheckpointResign(ctx context.Context, in *MsgCpResign, opts ...grpc.CallOption) (*MsgCpResignResponse, error) {
+	out := new(MsgCpResignResponse)
+	err := c.cc.Invoke(ctx, Msg_CheckpointResign_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error) {
 	out := new(MsgUpdateParamsResponse)
 	err := c.cc.Invoke(ctx, Msg_UpdateParams_FullMethodName, in, out, opts...)
@@ -94,6 +107,9 @@ type MsgServer interface {
 	CheckpointAck(context.Context, *MsgCpAck) (*MsgCpAckResponse, error)
 	// CheckpointNoAck defines a method for validators to reject a checkpoint.
 	CheckpointNoAck(context.Context, *MsgCpNoAck) (*MsgCheckpointNoAckResponse, error)
+	// CheckpointResign defines a method for the current proposer to have a
+	// signed checkpoint that Ethereum has not accepted signed again.
+	CheckpointResign(context.Context, *MsgCpResign) (*MsgCpResignResponse, error)
 	// UpdateParams defines a method for updating checkpoint module parameters.
 	// Only the governance authority can execute this.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
@@ -112,6 +128,9 @@ func (UnimplementedMsgServer) CheckpointAck(context.Context, *MsgCpAck) (*MsgCpA
 }
 func (UnimplementedMsgServer) CheckpointNoAck(context.Context, *MsgCpNoAck) (*MsgCheckpointNoAckResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CheckpointNoAck not implemented")
+}
+func (UnimplementedMsgServer) CheckpointResign(context.Context, *MsgCpResign) (*MsgCpResignResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckpointResign not implemented")
 }
 func (UnimplementedMsgServer) UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateParams not implemented")
@@ -183,6 +202,24 @@ func _Msg_CheckpointNoAck_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_CheckpointResign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgCpResign)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).CheckpointResign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_CheckpointResign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).CheckpointResign(ctx, req.(*MsgCpResign))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Msg_UpdateParams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgUpdateParams)
 	if err := dec(in); err != nil {
@@ -219,6 +256,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckpointNoAck",
 			Handler:    _Msg_CheckpointNoAck_Handler,
+		},
+		{
+			MethodName: "CheckpointResign",
+			Handler:    _Msg_CheckpointResign_Handler,
 		},
 		{
 			MethodName: "UpdateParams",

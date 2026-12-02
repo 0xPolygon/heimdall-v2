@@ -42,6 +42,8 @@ type KeeperTestSuite struct {
 	queryClient      types.QueryClient
 	msgServer        types.MsgServer
 	sideMsgCfg       sidetxs.SideTxConfigurator
+	// store fails reads or writes under a prefix when a test sets one
+	store *faultyStoreService
 }
 
 func (s *KeeperTestSuite) Run(_ string, fn func()) {
@@ -50,7 +52,8 @@ func (s *KeeperTestSuite) Run(_ string, fn func()) {
 
 func (s *KeeperTestSuite) SetupTest() {
 	key := storetypes.NewKVStoreKey(types.StoreKey)
-	storeService := runtime.NewKVStoreService(key)
+	storeService := &faultyStoreService{KVStoreService: runtime.NewKVStoreService(key)}
+	s.store = storeService
 
 	testCtx := cosmosTestutil.DefaultContextWithDB(s.T(), key, storetypes.NewTransientStoreKey("transient_test"))
 	ctx := testCtx.Ctx.WithBlockHeader(cmtproto.Header{Time: cmttime.Now()})

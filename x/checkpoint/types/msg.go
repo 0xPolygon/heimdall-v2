@@ -248,3 +248,33 @@ func (msg MsgCpNoAck) ValidateBasic() error {
 func IsCheckpointMsg(msg proto.Message) bool {
 	return sdk.MsgTypeURL(msg) == sdk.MsgTypeURL(&MsgCheckpoint{})
 }
+
+var _ sdk.Msg = &MsgCpResign{}
+
+// NewMsgCpResign creates the message that has checkpoint number signed again.
+func NewMsgCpResign(from string, number uint64) *MsgCpResign {
+	return &MsgCpResign{From: util.FormatAddress(from), Number: number}
+}
+
+func (msg MsgCpResign) ValidateBasic() error {
+	addrBytes, err := addressCodec.NewHexCodec().StringToBytes(msg.From)
+	if err != nil || sdk.AccAddress(addrBytes).Empty() {
+		return ErrInvalidMsg.Wrapf(errInvalidSenderFmt, msg.From)
+	}
+	if msg.Number == 0 {
+		return ErrInvalidMsg.Wrap("checkpoint number is zero")
+	}
+
+	return nil
+}
+
+// MaxSignedCheckpoints is how many signed checkpoints can wait for Ethereum. When that many do,
+// no more are signed until it accepts the oldest.
+const MaxSignedCheckpoints = 16
+
+// CarriesCheckpointSignatures reports whether validators sign checkpoint bytes when they approve
+// the message: a new checkpoint, or one signed again. The post-handler of such a message runs
+// only for the transaction whose signatures were stored.
+func CarriesCheckpointSignatures(msg proto.Message) bool {
+	return IsCheckpointMsg(msg) || sdk.MsgTypeURL(msg) == sdk.MsgTypeURL(&MsgCpResign{})
+}

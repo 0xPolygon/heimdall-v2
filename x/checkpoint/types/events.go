@@ -2,9 +2,10 @@ package types
 
 // Checkpoint tags
 var (
-	EventTypeCheckpoint      = "checkpoint"
-	EventTypeCheckpointAck   = "checkpoint-ack"
-	EventTypeCheckpointNoAck = "checkpoint-noack"
+	EventTypeCheckpoint       = "checkpoint"
+	EventTypeCheckpointAck    = "checkpoint-ack"
+	EventTypeCheckpointNoAck  = "checkpoint-noack"
+	EventTypeCheckpointResign = "checkpoint-resign"
 
 	AttributeKeyProposer    = "proposer"
 	AttributeKeyStartBlock  = "start-block"

@@ -14,6 +14,7 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	legacy.RegisterAminoMsg(cdc, &MsgCheckpoint{}, "heimdallv2/checkpoint/MsgCheckpoint")
 	legacy.RegisterAminoMsg(cdc, &MsgCpAck{}, "heimdallv2/checkpoint/MsgCpAck")
 	legacy.RegisterAminoMsg(cdc, &MsgCpNoAck{}, "heimdallv2/checkpoint/MsgCpNoAck")
+	legacy.RegisterAminoMsg(cdc, &MsgCpResign{}, "heimdallv2/checkpoint/MsgCpResign")
 	legacy.RegisterAminoMsg(cdc, &MsgUpdateParams{}, "heimdallv2/checkpoint/MsgUpdateParams")
 }
 
@@ -23,6 +24,7 @@ func RegisterInterfaces(registry types.InterfaceRegistry) {
 		&MsgCheckpoint{},
 		&MsgCpAck{},
 		&MsgCpNoAck{},
+		&MsgCpResign{},
 		&MsgUpdateParams{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
