@@ -370,6 +370,15 @@ func NewNodeWithContext(ctx context.Context,
 		}
 	}
 
+	// Only InitChain reads the genesis app state, so stop pinning it once the
+	// handshake is done. The state DB keeps the full doc for the next start.
+	if len(genDoc.AppState) > 0 {
+		logger.Info("Releasing genesis app state from memory", "bytes", len(genDoc.AppState))
+		stripped := *genDoc
+		stripped.AppState = nil
+		genDoc = &stripped
+	}
+
 	// Determine whether we should do block sync. This must happen after the handshake, since the
 	// app may modify the validator set, specifying ourself as the only validator.
 	blockSync := !onlyValidatorIsUs(state, localAddr)

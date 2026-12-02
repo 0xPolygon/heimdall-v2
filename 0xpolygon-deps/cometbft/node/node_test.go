@@ -16,6 +16,7 @@ import (
 	dbm "github.com/cometbft/cometbft-db"
 
 	"github.com/cometbft/cometbft/abci/example/kvstore"
+	abci "github.com/cometbft/cometbft/abci/types"
 	cfg "github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/crypto/ed25519"
 	"github.com/cometbft/cometbft/evidence"
@@ -148,6 +149,60 @@ func TestNodeSetAppVersion(t *testing.T) {
 
 	// check version is set in node info
 	assert.Equal(t, n.nodeInfo.(p2p.DefaultNodeInfo).ProtocolVersion.App, appVersion)
+}
+
+type initChainRecorder struct {
+	*kvstore.Application
+	appState []byte
+}
+
+func (a *initChainRecorder) InitChain(ctx context.Context, req *abci.RequestInitChain) (*abci.ResponseInitChain, error) {
+	a.appState = req.AppStateBytes
+	return a.Application.InitChain(ctx, req)
+}
+
+func TestNodeReleasesGenesisAppState(t *testing.T) {
+	config := test.ResetTestRoot("node_genesis_app_state_test")
+	defer os.RemoveAll(config.RootDir)
+
+	nodeKey, err := p2p.LoadOrGenNodeKey(config.NodeKeyFile())
+	require.NoError(t, err)
+
+	genDoc, err := types.GenesisDocFromFile(config.GenesisFile())
+	require.NoError(t, err)
+	appState := []byte(`{"key":"value"}`)
+	genDoc.AppState = appState
+
+	app := &initChainRecorder{Application: kvstore.NewInMemoryApplication()}
+	var stateDB dbm.DB
+	dbProvider := func(ctx *cfg.DBContext) (dbm.DB, error) {
+		db, err := cfg.DefaultDBProvider(ctx)
+		if ctx.ID == "state" {
+			stateDB = db
+		}
+		return db, err
+	}
+
+	n, err := NewNode(config,
+		privval.LoadOrGenFilePV(config.PrivValidatorKeyFile(), config.PrivValidatorStateFile()),
+		nodeKey,
+		proxy.NewLocalClientCreator(app),
+		func() (*types.GenesisDoc, error) { return genDoc, nil },
+		dbProvider,
+		DefaultMetricsProvider(config.Instrumentation),
+		log.TestingLogger(),
+	)
+	require.NoError(t, err)
+
+	// InitChain still gets it, then the node drops it; the caller's doc and
+	// the stored doc keep it
+	assert.JSONEq(t, string(appState), string(app.appState))
+	assert.Empty(t, n.GenesisDoc().AppState)
+	assert.Equal(t, genDoc.ChainID, n.GenesisDoc().ChainID)
+	assert.JSONEq(t, string(appState), string(genDoc.AppState))
+	stored, err := loadGenesisDoc(stateDB)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(appState), string(stored.AppState))
 }
 
 func TestPprofServer(t *testing.T) {
