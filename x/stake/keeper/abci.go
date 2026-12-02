@@ -26,9 +26,9 @@ func (k *Keeper) EndBlocker(ctx context.Context) ([]abci.ValidatorUpdate, error)
 }
 
 // updateValidatorSetAndRecordStatus admits validators registered on Polygon, applies the validator
-// set updates, and records which validators entered or left the set in a validator status
-// record. An error fails the block: skipping a record would leave the staking contract with a
-// wrong set for good.
+// set updates, records which validators entered or left the set in a validator status record,
+// and snapshots the Polygon stake list. An error fails the block: skipping a record would leave
+// the staking contract with a wrong set for good.
 func (k *Keeper) updateValidatorSetAndRecordStatus(ctx context.Context) ([]abci.ValidatorUpdate, error) {
 	errAdmit := k.admitPendingValidators(ctx)
 	before, errBefore := k.GetValidatorSet(ctx)
@@ -38,5 +38,5 @@ func (k *Keeper) updateValidatorSetAndRecordStatus(ctx context.Context) ([]abci.
 		return nil, err
 	}
 
-	return updates, k.recordValidatorStatus(ctx, before, after)
+	return updates, errors.Join(k.recordValidatorStatus(ctx, before, after), k.snapshotStakeList(ctx))
 }

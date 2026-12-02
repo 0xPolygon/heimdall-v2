@@ -88,6 +88,13 @@ type ValidatorStake struct {
 	PendingSignerNonce uint64 `protobuf:"varint,10,opt,name=pending_signer_nonce,json=pendingSignerNonce,proto3" json:"pending_signer_nonce,omitempty"`
 	// Set once an exit on Polygon is in effect.
 	Exited bool `protobuf:"varint,11,opt,name=exited,proto3" json:"exited,omitempty"`
+	// Polygon nonce of the validator's latest staking event reflected in a
+	// Polygon stake list that Ethereum has accepted. 0 if there is none.
+	AcceptedNonce uint64 `protobuf:"varint,12,opt,name=accepted_nonce,json=acceptedNonce,proto3" json:"accepted_nonce,omitempty"`
+	// Set once a signed Polygon stake list has given the validator's signer.
+	// From then on Ethereum takes the signer from the list, so the list can
+	// drop the validator.
+	SignerListed bool `protobuf:"varint,13,opt,name=signer_listed,json=signerListed,proto3" json:"signer_listed,omitempty"`
 }
 
 func (m *ValidatorStake) Reset()         { *m = ValidatorStake{} }
@@ -168,6 +175,20 @@ func (m *ValidatorStake) GetPendingSignerNonce() uint64 {
 func (m *ValidatorStake) GetExited() bool {
 	if m != nil {
 		return m.Exited
+	}
+	return false
+}
+
+func (m *ValidatorStake) GetAcceptedNonce() uint64 {
+	if m != nil {
+		return m.AcceptedNonce
+	}
+	return 0
+}
+
+func (m *ValidatorStake) GetSignerListed() bool {
+	if m != nil {
+		return m.SignerListed
 	}
 	return false
 }
@@ -295,11 +316,195 @@ func (m *PendingValidator) GetPubKey() []byte {
 	return nil
 }
 
+// StakeListEntry is one validator in a Polygon stake list: what Ethereum
+// cannot see in its own ledger. Amounts are in wei.
+type StakeListEntry struct {
+	// The validator's ID.
+	ValidatorId uint64 `protobuf:"varint,1,opt,name=validator_id,json=validatorId,proto3" json:"validator_id,omitempty"`
+	// POL staked with the validator on Polygon or in transit to it.
+	Stake cosmossdk_io_math.Int `protobuf:"bytes,2,opt,name=stake,proto3,customtype=cosmossdk.io/math.Int" json:"stake"`
+	// POL Heimdall has recorded as migrated off the validator's Ethereum stake.
+	Migrated cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=migrated,proto3,customtype=cosmossdk.io/math.Int" json:"migrated"`
+	// The validator's signer if it is registered on Polygon, empty if not.
+	Signer string `protobuf:"bytes,4,opt,name=signer,proto3" json:"signer,omitempty"`
+}
+
+func (m *StakeListEntry) Reset()         { *m = StakeListEntry{} }
+func (m *StakeListEntry) String() string { return proto.CompactTextString(m) }
+func (*StakeListEntry) ProtoMessage()    {}
+func (*StakeListEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f4cc7eb19d287da6, []int{3}
+}
+func (m *StakeListEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *StakeListEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_StakeListEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *StakeListEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_StakeListEntry.Merge(m, src)
+}
+func (m *StakeListEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *StakeListEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_StakeListEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_StakeListEntry proto.InternalMessageInfo
+
+func (m *StakeListEntry) GetValidatorId() uint64 {
+	if m != nil {
+		return m.ValidatorId
+	}
+	return 0
+}
+
+func (m *StakeListEntry) GetSigner() string {
+	if m != nil {
+		return m.Signer
+	}
+	return ""
+}
+
+// ReflectedNonce is the Polygon nonce of a validator's latest staking event
+// that a Polygon stake list reflects.
+type ReflectedNonce struct {
+	ValId uint64 `protobuf:"varint,1,opt,name=val_id,json=valId,proto3" json:"val_id,omitempty"`
+	Nonce uint64 `protobuf:"varint,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+}
+
+func (m *ReflectedNonce) Reset()         { *m = ReflectedNonce{} }
+func (m *ReflectedNonce) String() string { return proto.CompactTextString(m) }
+func (*ReflectedNonce) ProtoMessage()    {}
+func (*ReflectedNonce) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f4cc7eb19d287da6, []int{4}
+}
+func (m *ReflectedNonce) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *ReflectedNonce) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_ReflectedNonce.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *ReflectedNonce) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_ReflectedNonce.Merge(m, src)
+}
+func (m *ReflectedNonce) XXX_Size() int {
+	return m.Size()
+}
+func (m *ReflectedNonce) XXX_DiscardUnknown() {
+	xxx_messageInfo_ReflectedNonce.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_ReflectedNonce proto.InternalMessageInfo
+
+func (m *ReflectedNonce) GetValId() uint64 {
+	if m != nil {
+		return m.ValId
+	}
+	return 0
+}
+
+func (m *ReflectedNonce) GetNonce() uint64 {
+	if m != nil {
+		return m.Nonce
+	}
+	return 0
+}
+
+// StakeList is the Polygon stake list as of the end of a Heimdall block. A
+// checkpoint carries the hash of its entries, and Ethereum weighs the next
+// checkpoint's signatures with them.
+type StakeList struct {
+	// Height from which the list holds, until a later list replaces it.
+	FromHeight uint64 `protobuf:"varint,1,opt,name=from_height,json=fromHeight,proto3" json:"from_height,omitempty"`
+	// Entries in validator ID order.
+	Entries []StakeListEntry `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries"`
+	// Reflected nonces in validator ID order, for every validator with a
+	// Polygon staking event, named in the list or not.
+	Nonces []ReflectedNonce `protobuf:"bytes,3,rep,name=nonces,proto3" json:"nonces"`
+}
+
+func (m *StakeList) Reset()         { *m = StakeList{} }
+func (m *StakeList) String() string { return proto.CompactTextString(m) }
+func (*StakeList) ProtoMessage()    {}
+func (*StakeList) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f4cc7eb19d287da6, []int{5}
+}
+func (m *StakeList) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *StakeList) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_StakeList.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *StakeList) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_StakeList.Merge(m, src)
+}
+func (m *StakeList) XXX_Size() int {
+	return m.Size()
+}
+func (m *StakeList) XXX_DiscardUnknown() {
+	xxx_messageInfo_StakeList.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_StakeList proto.InternalMessageInfo
+
+func (m *StakeList) GetFromHeight() uint64 {
+	if m != nil {
+		return m.FromHeight
+	}
+	return 0
+}
+
+func (m *StakeList) GetEntries() []StakeListEntry {
+	if m != nil {
+		return m.Entries
+	}
+	return nil
+}
+
+func (m *StakeList) GetNonces() []ReflectedNonce {
+	if m != nil {
+		return m.Nonces
+	}
+	return nil
+}
+
 func init() {
 	proto.RegisterEnum("heimdallv2.stake.Registration", Registration_name, Registration_value)
 	proto.RegisterType((*ValidatorStake)(nil), "heimdallv2.stake.ValidatorStake")
 	proto.RegisterType((*Params)(nil), "heimdallv2.stake.Params")
 	proto.RegisterType((*PendingValidator)(nil), "heimdallv2.stake.PendingValidator")
+	proto.RegisterType((*StakeListEntry)(nil), "heimdallv2.stake.StakeListEntry")
+	proto.RegisterType((*ReflectedNonce)(nil), "heimdallv2.stake.ReflectedNonce")
+	proto.RegisterType((*StakeList)(nil), "heimdallv2.stake.StakeList")
 }
 
 func init() {
@@ -307,48 +512,59 @@ func init() {
 }
 
 var fileDescriptor_f4cc7eb19d287da6 = []byte{
-	// 642 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x8c, 0x94, 0xcf, 0x6e, 0xd3, 0x4c,
-	0x14, 0xc5, 0x33, 0xfd, 0x1a, 0xb7, 0x9d, 0x2f, 0x8d, 0xc2, 0xd0, 0x82, 0x5b, 0xc0, 0x8d, 0x2a,
-	0x21, 0x45, 0x15, 0xd8, 0xa8, 0x5d, 0x20, 0x75, 0x81, 0xd4, 0x08, 0x2b, 0xb5, 0xa0, 0x6d, 0xe4,
-	0x04, 0x24, 0x58, 0x60, 0x4d, 0xe2, 0x91, 0x33, 0x8a, 0xed, 0xb1, 0xec, 0x49, 0xe4, 0xec, 0x79,
-	0x00, 0x1e, 0x81, 0x25, 0x4b, 0xde, 0x82, 0x2e, 0xbb, 0x44, 0x2c, 0x2a, 0xd4, 0x2e, 0xe0, 0x31,
-	0x90, 0xc7, 0x7f, 0xea, 0x94, 0x05, 0xd9, 0x44, 0x8e, 0xe7, 0xfc, 0xee, 0x99, 0x3b, 0xf7, 0x78,
-	0xe0, 0xe3, 0x11, 0xa1, 0x9e, 0x8d, 0x5d, 0x77, 0xba, 0xaf, 0x45, 0x1c, 0x8f, 0x89, 0xe6, 0x63,
-	0x4e, 0xa7, 0xc4, 0x4a, 0xfe, 0x50, 0xdf, 0x51, 0x83, 0x90, 0x71, 0x86, 0x1a, 0x37, 0x32, 0x55,
-	0xc8, 0xb6, 0xef, 0x60, 0x8f, 0xfa, 0x4c, 0x13, 0xbf, 0xa9, 0x68, 0x7b, 0xc3, 0x61, 0x0e, 0x13,
-	0x8f, 0x5a, 0xf2, 0x94, 0xbe, 0xdd, 0xfd, 0x58, 0x85, 0xf5, 0xb7, 0xd8, 0xa5, 0x36, 0xe6, 0x2c,
-	0xec, 0x25, 0x2c, 0x7a, 0x08, 0xa5, 0x29, 0x76, 0x2d, 0x6a, 0xcb, 0xa0, 0x09, 0x5a, 0xcb, 0xed,
-	0xea, 0x97, 0x5f, 0x5f, 0xf7, 0x80, 0x59, 0x9d, 0x62, 0xd7, 0xb0, 0x91, 0x01, 0xeb, 0x84, 0x8f,
-	0x48, 0x48, 0x26, 0x9e, 0xd8, 0x05, 0x91, 0x97, 0x9a, 0xa0, 0xb5, 0xd6, 0xde, 0x3d, 0xbf, 0xdc,
-	0xa9, 0xfc, 0xb8, 0xdc, 0xd9, 0x1c, 0xb2, 0xc8, 0x63, 0x51, 0x64, 0x8f, 0x55, 0xca, 0x34, 0x0f,
-	0xf3, 0x91, 0x6a, 0xf8, 0x3c, 0x2d, 0xb1, 0x9e, 0x93, 0xa9, 0x51, 0x07, 0xae, 0x07, 0xcc, 0x9d,
-	0x39, 0xcc, 0xcf, 0x2a, 0xfd, 0xb7, 0x70, 0xa5, 0x5a, 0x06, 0xa6, 0x85, 0x5e, 0xc0, 0x55, 0x8f,
-	0x3a, 0x21, 0xe6, 0xc4, 0x96, 0x97, 0x17, 0xae, 0x51, 0x30, 0xe8, 0x10, 0x4a, 0x2e, 0xf6, 0x6d,
-	0x62, 0xcb, 0xd5, 0x85, 0xe9, 0x8c, 0x40, 0x7b, 0x37, 0x4d, 0xf8, 0xcc, 0x1f, 0x12, 0x59, 0x2a,
-	0x1f, 0x5a, 0xbe, 0xcf, 0xd3, 0x64, 0x09, 0x19, 0xb0, 0x16, 0x12, 0x87, 0x46, 0x3c, 0xc4, 0x9c,
-	0x32, 0x5f, 0x5e, 0x69, 0x82, 0x56, 0x7d, 0x5f, 0x51, 0x6f, 0x8f, 0x4f, 0x35, 0x4b, 0xaa, 0xa2,
-	0x54, 0x19, 0x45, 0x07, 0x10, 0x05, 0xc4, 0xb7, 0xa9, 0xef, 0x58, 0x24, 0xa6, 0x3c, 0xf3, 0x5e,
-	0x2d, 0x7b, 0x37, 0x32, 0x81, 0x1e, 0x53, 0x9e, 0xfa, 0x1f, 0xc2, 0x7b, 0x39, 0x14, 0x51, 0xc7,
-	0x27, 0xa1, 0x15, 0x4c, 0x06, 0xd6, 0x98, 0xcc, 0xe4, 0xb5, 0x26, 0x68, 0xd5, 0x72, 0xf0, 0x6e,
-	0x26, 0xea, 0x09, 0x4d, 0x77, 0x32, 0x78, 0x45, 0x66, 0xe8, 0x39, 0xdc, 0xb8, 0xc5, 0xa6, 0x96,
-	0xb0, 0x6c, 0x89, 0xe6, 0xc8, 0xd4, 0xf4, 0x11, 0x94, 0x92, 0x1d, 0x12, 0x5b, 0xfe, 0xbf, 0x09,
-	0x5a, 0xab, 0xb9, 0x34, 0x7b, 0x79, 0xb8, 0xfc, 0xfb, 0xf3, 0x0e, 0xd8, 0xfd, 0x06, 0xa0, 0xd4,
-	0xc5, 0x21, 0xf6, 0x22, 0xa4, 0xc3, 0x07, 0x01, 0x0e, 0x39, 0x1d, 0xd2, 0x40, 0xb4, 0x6a, 0x85,
-	0x24, 0x60, 0x21, 0xb7, 0x06, 0x2e, 0x1b, 0x8e, 0xa3, 0xf9, 0x4c, 0x6e, 0xcd, 0x29, 0x4d, 0x21,
-	0x6c, 0x0b, 0x1d, 0x7a, 0x02, 0xeb, 0x1e, 0x8e, 0xad, 0x69, 0x9e, 0xed, 0x48, 0xe4, 0xb4, 0x20,
-	0xd7, 0x3d, 0x1c, 0x17, 0xb9, 0x8f, 0x50, 0x1b, 0x6e, 0xe7, 0x53, 0x2c, 0x08, 0x8b, 0xda, 0x49,
-	0x2e, 0x43, 0x2e, 0x72, 0x59, 0x90, 0xf7, 0x33, 0x61, 0x41, 0x1b, 0x76, 0x2f, 0x51, 0x65, 0x9d,
-	0x74, 0x61, 0xa3, 0x9b, 0x1e, 0x42, 0x21, 0xf8, 0xc7, 0x17, 0xa5, 0xc0, 0x95, 0x7c, 0x0c, 0x4b,
-	0xe5, 0x31, 0x48, 0x81, 0x38, 0xf9, 0xbd, 0x0f, 0xb0, 0x56, 0xce, 0x03, 0xda, 0x82, 0x9b, 0xa6,
-	0xde, 0x31, 0x7a, 0x7d, 0xf3, 0xa8, 0x6f, 0x9c, 0x9d, 0x5a, 0x7a, 0xff, 0x58, 0x37, 0xf5, 0x37,
-	0x27, 0x8d, 0x0a, 0x92, 0xe1, 0xc6, 0xdc, 0x52, 0xf7, 0xec, 0xf5, 0xbb, 0xce, 0xd9, 0x69, 0x03,
-	0xfc, 0x05, 0x9d, 0x18, 0x1d, 0xf3, 0xa8, 0xaf, 0xbf, 0x6c, 0x2c, 0xb5, 0x8f, 0xcf, 0xaf, 0x14,
-	0x70, 0x71, 0xa5, 0x80, 0x9f, 0x57, 0x0a, 0xf8, 0x74, 0xad, 0x54, 0x2e, 0xae, 0x95, 0xca, 0xf7,
-	0x6b, 0xa5, 0xf2, 0x5e, 0x75, 0x28, 0x1f, 0x4d, 0x06, 0xea, 0x90, 0x79, 0xda, 0xb3, 0xb8, 0x9b,
-	0xf6, 0xad, 0xe5, 0x69, 0x7d, 0x3a, 0xdd, 0xd7, 0xe2, 0xec, 0x5a, 0xe2, 0xb3, 0x80, 0x44, 0x03,
-	0x49, 0xdc, 0x29, 0x07, 0x7f, 0x02, 0x00, 0x00, 0xff, 0xff, 0xb2, 0xdf, 0x35, 0x8f, 0xb7, 0x04,
-	0x00, 0x00,
+	// 821 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x9c, 0x55, 0x41, 0x6f, 0xe3, 0x44,
+	0x14, 0x8e, 0xdb, 0xc6, 0x6d, 0x5f, 0x93, 0x28, 0x0c, 0x5d, 0xf0, 0x76, 0xd9, 0x34, 0xaa, 0x04,
+	0x8a, 0x2a, 0xb0, 0x51, 0xf7, 0x00, 0xea, 0x01, 0x69, 0x03, 0x56, 0x6b, 0xb1, 0xdb, 0x06, 0xb7,
+	0x20, 0xc1, 0x01, 0x6b, 0x62, 0xcf, 0x3a, 0xa3, 0xda, 0x1e, 0xcb, 0x9e, 0x46, 0xc9, 0xbf, 0xe0,
+	0x27, 0x70, 0xe4, 0xc8, 0x9f, 0x40, 0xec, 0x71, 0x8f, 0xc0, 0xa1, 0x42, 0xed, 0x01, 0x7e, 0x06,
+	0xf2, 0xcc, 0xd8, 0xb5, 0xb7, 0x02, 0x0a, 0x97, 0xc8, 0x99, 0xf7, 0x7d, 0xdf, 0x7b, 0xf3, 0xde,
+	0xfb, 0x6c, 0x78, 0x77, 0x46, 0x68, 0x1c, 0xe0, 0x28, 0x9a, 0x1f, 0x58, 0x39, 0xc7, 0x17, 0xc4,
+	0x4a, 0x30, 0xa7, 0x73, 0xe2, 0x15, 0x7f, 0x68, 0x12, 0x9a, 0x69, 0xc6, 0x38, 0x43, 0xfd, 0x5b,
+	0x98, 0x29, 0x60, 0x3b, 0x6f, 0xe0, 0x98, 0x26, 0xcc, 0x12, 0xbf, 0x12, 0xb4, 0xb3, 0x1d, 0xb2,
+	0x90, 0x89, 0x47, 0xab, 0x78, 0x92, 0xa7, 0x7b, 0x57, 0x6d, 0xe8, 0x7d, 0x85, 0x23, 0x1a, 0x60,
+	0xce, 0xb2, 0xb3, 0x82, 0x8b, 0xde, 0x01, 0x7d, 0x8e, 0x23, 0x8f, 0x06, 0x86, 0x36, 0xd4, 0x46,
+	0x6b, 0xe3, 0xf6, 0x0f, 0x7f, 0xfc, 0xb8, 0xaf, 0xb9, 0xed, 0x39, 0x8e, 0x9c, 0x00, 0x39, 0xd0,
+	0x23, 0x7c, 0x46, 0x32, 0x72, 0x19, 0x8b, 0x2a, 0x88, 0xb1, 0x32, 0xd4, 0x46, 0x9b, 0xe3, 0xbd,
+	0x97, 0x57, 0xbb, 0xad, 0xdf, 0xae, 0x76, 0x1f, 0xf8, 0x2c, 0x8f, 0x59, 0x9e, 0x07, 0x17, 0x26,
+	0x65, 0x56, 0x8c, 0xf9, 0xcc, 0x74, 0x12, 0x2e, 0x25, 0xba, 0x25, 0x53, 0x26, 0x3a, 0x82, 0x6e,
+	0xca, 0xa2, 0x65, 0xc8, 0x12, 0xa5, 0xb4, 0x7a, 0x6f, 0xa5, 0x8e, 0x22, 0x4a, 0xa1, 0x4f, 0x60,
+	0x23, 0xa6, 0x61, 0x86, 0x39, 0x09, 0x8c, 0xb5, 0x7b, 0x6b, 0x54, 0x1c, 0x74, 0x08, 0x7a, 0x84,
+	0x93, 0x80, 0x04, 0x46, 0xfb, 0xde, 0x6c, 0xc5, 0x40, 0xfb, 0xb7, 0x97, 0x48, 0x58, 0xe2, 0x13,
+	0x43, 0xaf, 0x37, 0xad, 0xac, 0xf3, 0xa4, 0x08, 0x21, 0x07, 0x3a, 0x19, 0x09, 0x69, 0xce, 0x33,
+	0xcc, 0x29, 0x4b, 0x8c, 0xf5, 0xa1, 0x36, 0xea, 0x1d, 0x0c, 0xcc, 0xd7, 0xc7, 0x67, 0xba, 0x35,
+	0x54, 0x25, 0x55, 0xa7, 0xa2, 0x27, 0x80, 0x52, 0x92, 0x04, 0x34, 0x09, 0x3d, 0xb2, 0xa0, 0x5c,
+	0xe5, 0xde, 0xa8, 0xe7, 0xee, 0x2b, 0x80, 0xbd, 0xa0, 0x5c, 0xe6, 0x3f, 0x84, 0xb7, 0x4a, 0x52,
+	0x4e, 0xc3, 0x84, 0x64, 0x5e, 0x7a, 0x39, 0xf5, 0x2e, 0xc8, 0xd2, 0xd8, 0x1c, 0x6a, 0xa3, 0x4e,
+	0x49, 0x7c, 0x53, 0x81, 0xce, 0x04, 0x66, 0x72, 0x39, 0xfd, 0x9c, 0x2c, 0xd1, 0x47, 0xb0, 0xfd,
+	0x1a, 0x57, 0xa6, 0x84, 0x7a, 0x4a, 0xd4, 0x60, 0xca, 0xa4, 0x8f, 0x41, 0x2f, 0x2a, 0x24, 0x81,
+	0xb1, 0x35, 0xd4, 0x46, 0x1b, 0x25, 0x54, 0x1d, 0xa2, 0xf7, 0xa1, 0x87, 0x7d, 0x9f, 0xa4, 0x9c,
+	0x04, 0x4a, 0xb1, 0x53, 0x57, 0xec, 0x96, 0x41, 0x29, 0xb6, 0x0f, 0x5d, 0x95, 0x3d, 0xa2, 0x79,
+	0xa1, 0xd9, 0xad, 0x6b, 0x76, 0x64, 0xec, 0x99, 0x08, 0x1d, 0xae, 0xfd, 0xf9, 0xfd, 0xae, 0xb6,
+	0xf7, 0xb3, 0x06, 0xfa, 0x04, 0x67, 0x38, 0xce, 0x91, 0x0d, 0x8f, 0x52, 0x9c, 0x71, 0xea, 0xd3,
+	0x54, 0x34, 0xd1, 0xcb, 0x48, 0xca, 0x32, 0xee, 0x4d, 0x23, 0xe6, 0x5f, 0xe4, 0xcd, 0x6d, 0x7f,
+	0xd8, 0x40, 0xba, 0x02, 0x38, 0x16, 0xb8, 0xa2, 0xe2, 0x18, 0x2f, 0xbc, 0x79, 0xe9, 0x9a, 0x5c,
+	0x38, 0xe0, 0xb6, 0xe2, 0x18, 0x2f, 0x2a, 0x47, 0xe5, 0x68, 0x0c, 0x3b, 0xe5, 0x7e, 0x54, 0x0c,
+	0x8f, 0x06, 0xc5, 0xc6, 0x67, 0x5c, 0x6c, 0x7c, 0xc5, 0x7c, 0x5b, 0x01, 0x2b, 0xb6, 0x13, 0x9c,
+	0x15, 0x28, 0x75, 0x93, 0x09, 0xf4, 0x27, 0xb2, 0xbd, 0x15, 0xe0, 0x5f, 0xbc, 0x3a, 0x80, 0xf5,
+	0x72, 0xc0, 0x2b, 0xf5, 0x01, 0xeb, 0xa9, 0x98, 0xe9, 0xde, 0xaf, 0x1a, 0xf4, 0x84, 0x83, 0x8a,
+	0x8e, 0xd9, 0x09, 0xcf, 0x96, 0x68, 0x04, 0x9d, 0x7a, 0x99, 0x4d, 0xd9, 0xad, 0xf9, 0x6d, 0x65,
+	0xe8, 0x63, 0x68, 0xff, 0x57, 0xff, 0x4b, 0x42, 0xc3, 0xae, 0xab, 0xff, 0xc3, 0xae, 0x8f, 0x41,
+	0x97, 0x83, 0x56, 0x66, 0x2f, 0x6f, 0x25, 0x0f, 0x55, 0xb7, 0xbe, 0x80, 0x9e, 0x4b, 0x5e, 0x44,
+	0xc4, 0xaf, 0x76, 0xe7, 0x9f, 0x7b, 0xf5, 0x08, 0xda, 0x72, 0xfd, 0x1a, 0xc3, 0x94, 0x67, 0x4a,
+	0xf2, 0x27, 0x0d, 0x36, 0xab, 0x76, 0xa1, 0xf7, 0x60, 0xeb, 0x45, 0xc6, 0x62, 0x6f, 0x46, 0x68,
+	0x38, 0xe3, 0x4d, 0x4d, 0x28, 0x22, 0xc7, 0x22, 0x80, 0x6c, 0x58, 0x27, 0x09, 0xcf, 0x28, 0x29,
+	0xf6, 0x64, 0x75, 0xb4, 0x75, 0x30, 0xbc, 0xeb, 0xf7, 0xe6, 0x10, 0xc6, 0x9b, 0x45, 0x3b, 0xa4,
+	0x52, 0xc9, 0x45, 0x9f, 0x82, 0x2e, 0x6a, 0xc9, 0x8d, 0xd5, 0xbf, 0x53, 0x69, 0xde, 0xb7, 0xae,
+	0xa2, 0xa8, 0xf2, 0x1e, 0xfb, 0xdf, 0x42, 0xa7, 0xfe, 0x82, 0x41, 0x0f, 0xe1, 0x81, 0x6b, 0x1f,
+	0x39, 0x67, 0xe7, 0xee, 0xd3, 0x73, 0xe7, 0xf4, 0xc4, 0xb3, 0xcf, 0x8f, 0x6d, 0xd7, 0xfe, 0xf2,
+	0x79, 0xbf, 0x85, 0x0c, 0xd8, 0x6e, 0x84, 0x26, 0xa7, 0xcf, 0xbe, 0x3e, 0x3a, 0x3d, 0xe9, 0x6b,
+	0x77, 0x48, 0xcf, 0x9d, 0x23, 0xf7, 0xe9, 0xb9, 0xfd, 0x59, 0x7f, 0x65, 0x7c, 0xfc, 0xf2, 0x7a,
+	0xa0, 0xbd, 0xba, 0x1e, 0x68, 0xbf, 0x5f, 0x0f, 0xb4, 0xef, 0x6e, 0x06, 0xad, 0x57, 0x37, 0x83,
+	0xd6, 0x2f, 0x37, 0x83, 0xd6, 0x37, 0x66, 0x48, 0xf9, 0xec, 0x72, 0x6a, 0xfa, 0x2c, 0xb6, 0x3e,
+	0x5c, 0x4c, 0xe4, 0xba, 0x5b, 0xe5, 0x45, 0x3e, 0x98, 0x1f, 0x58, 0x0b, 0xf5, 0x9d, 0xe3, 0xcb,
+	0x94, 0xe4, 0x53, 0x5d, 0x7c, 0xa4, 0x9e, 0xfc, 0x15, 0x00, 0x00, 0xff, 0xff, 0xaf, 0xb0, 0xe5,
+	0x9d, 0x08, 0x07, 0x00, 0x00,
 }
 
 func (this *ValidatorStake) Equal(that interface{}) bool {
@@ -403,6 +619,12 @@ func (this *ValidatorStake) Equal(that interface{}) bool {
 	if this.Exited != that1.Exited {
 		return false
 	}
+	if this.AcceptedNonce != that1.AcceptedNonce {
+		return false
+	}
+	if this.SignerListed != that1.SignerListed {
+		return false
+	}
 	return true
 }
 func (this *Params) Equal(that interface{}) bool {
@@ -435,6 +657,106 @@ func (this *Params) Equal(that interface{}) bool {
 	}
 	return true
 }
+func (this *StakeListEntry) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	that1, ok := that.(*StakeListEntry)
+	if !ok {
+		that2, ok := that.(StakeListEntry)
+		if ok {
+			that1 = &that2
+		} else {
+			return false
+		}
+	}
+	if that1 == nil {
+		return this == nil
+	} else if this == nil {
+		return false
+	}
+	if this.ValidatorId != that1.ValidatorId {
+		return false
+	}
+	if !this.Stake.Equal(that1.Stake) {
+		return false
+	}
+	if !this.Migrated.Equal(that1.Migrated) {
+		return false
+	}
+	if this.Signer != that1.Signer {
+		return false
+	}
+	return true
+}
+func (this *ReflectedNonce) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	that1, ok := that.(*ReflectedNonce)
+	if !ok {
+		that2, ok := that.(ReflectedNonce)
+		if ok {
+			that1 = &that2
+		} else {
+			return false
+		}
+	}
+	if that1 == nil {
+		return this == nil
+	} else if this == nil {
+		return false
+	}
+	if this.ValId != that1.ValId {
+		return false
+	}
+	if this.Nonce != that1.Nonce {
+		return false
+	}
+	return true
+}
+func (this *StakeList) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	that1, ok := that.(*StakeList)
+	if !ok {
+		that2, ok := that.(StakeList)
+		if ok {
+			that1 = &that2
+		} else {
+			return false
+		}
+	}
+	if that1 == nil {
+		return this == nil
+	} else if this == nil {
+		return false
+	}
+	if this.FromHeight != that1.FromHeight {
+		return false
+	}
+	if len(this.Entries) != len(that1.Entries) {
+		return false
+	}
+	for i := range this.Entries {
+		if !this.Entries[i].Equal(&that1.Entries[i]) {
+			return false
+		}
+	}
+	if len(this.Nonces) != len(that1.Nonces) {
+		return false
+	}
+	for i := range this.Nonces {
+		if !this.Nonces[i].Equal(&that1.Nonces[i]) {
+			return false
+		}
+	}
+	return true
+}
 func (m *ValidatorStake) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -455,6 +777,21 @@ func (m *ValidatorStake) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.SignerListed {
+		i--
+		if m.SignerListed {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x68
+	}
+	if m.AcceptedNonce != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.AcceptedNonce))
+		i--
+		dAtA[i] = 0x60
+	}
 	if m.Exited {
 		i--
 		if m.Exited {
@@ -613,6 +950,150 @@ func (m *PendingValidator) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *StakeListEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *StakeListEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *StakeListEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Signer) > 0 {
+		i -= len(m.Signer)
+		copy(dAtA[i:], m.Signer)
+		i = encodeVarintNativeStaking(dAtA, i, uint64(len(m.Signer)))
+		i--
+		dAtA[i] = 0x22
+	}
+	{
+		size := m.Migrated.Size()
+		i -= size
+		if _, err := m.Migrated.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintNativeStaking(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	{
+		size := m.Stake.Size()
+		i -= size
+		if _, err := m.Stake.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintNativeStaking(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if m.ValidatorId != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.ValidatorId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *ReflectedNonce) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *ReflectedNonce) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *ReflectedNonce) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Nonce != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.Nonce))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.ValId != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.ValId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *StakeList) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *StakeList) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *StakeList) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Nonces) > 0 {
+		for iNdEx := len(m.Nonces) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Nonces[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintNativeStaking(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1a
+		}
+	}
+	if len(m.Entries) > 0 {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintNativeStaking(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	if m.FromHeight != 0 {
+		i = encodeVarintNativeStaking(dAtA, i, uint64(m.FromHeight))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintNativeStaking(dAtA []byte, offset int, v uint64) int {
 	offset -= sovNativeStaking(v)
 	base := offset
@@ -660,6 +1141,12 @@ func (m *ValidatorStake) Size() (n int) {
 	if m.Exited {
 		n += 2
 	}
+	if m.AcceptedNonce != 0 {
+		n += 1 + sovNativeStaking(uint64(m.AcceptedNonce))
+	}
+	if m.SignerListed {
+		n += 2
+	}
 	return n
 }
 
@@ -693,6 +1180,65 @@ func (m *PendingValidator) Size() (n int) {
 	l = len(m.PubKey)
 	if l > 0 {
 		n += 1 + l + sovNativeStaking(uint64(l))
+	}
+	return n
+}
+
+func (m *StakeListEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.ValidatorId != 0 {
+		n += 1 + sovNativeStaking(uint64(m.ValidatorId))
+	}
+	l = m.Stake.Size()
+	n += 1 + l + sovNativeStaking(uint64(l))
+	l = m.Migrated.Size()
+	n += 1 + l + sovNativeStaking(uint64(l))
+	l = len(m.Signer)
+	if l > 0 {
+		n += 1 + l + sovNativeStaking(uint64(l))
+	}
+	return n
+}
+
+func (m *ReflectedNonce) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.ValId != 0 {
+		n += 1 + sovNativeStaking(uint64(m.ValId))
+	}
+	if m.Nonce != 0 {
+		n += 1 + sovNativeStaking(uint64(m.Nonce))
+	}
+	return n
+}
+
+func (m *StakeList) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.FromHeight != 0 {
+		n += 1 + sovNativeStaking(uint64(m.FromHeight))
+	}
+	if len(m.Entries) > 0 {
+		for _, e := range m.Entries {
+			l = e.Size()
+			n += 1 + l + sovNativeStaking(uint64(l))
+		}
+	}
+	if len(m.Nonces) > 0 {
+		for _, e := range m.Nonces {
+			l = e.Size()
+			n += 1 + l + sovNativeStaking(uint64(l))
+		}
 	}
 	return n
 }
@@ -1017,6 +1563,45 @@ func (m *ValidatorStake) Unmarshal(dAtA []byte) error {
 				}
 			}
 			m.Exited = bool(v != 0)
+		case 12:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AcceptedNonce", wireType)
+			}
+			m.AcceptedNonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.AcceptedNonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 13:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SignerListed", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.SignerListed = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := skipNativeStaking(dAtA[iNdEx:])
@@ -1225,6 +1810,400 @@ func (m *PendingValidator) Unmarshal(dAtA []byte) error {
 			m.PubKey = append(m.PubKey[:0], dAtA[iNdEx:postIndex]...)
 			if m.PubKey == nil {
 				m.PubKey = []byte{}
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipNativeStaking(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *StakeListEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowNativeStaking
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: StakeListEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: StakeListEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorId", wireType)
+			}
+			m.ValidatorId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValidatorId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Stake", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Stake.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Migrated", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Migrated.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Signer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Signer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipNativeStaking(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *ReflectedNonce) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowNativeStaking
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: ReflectedNonce: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: ReflectedNonce: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValId", wireType)
+			}
+			m.ValId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ValId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonce", wireType)
+			}
+			m.Nonce = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Nonce |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipNativeStaking(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *StakeList) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowNativeStaking
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: StakeList: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: StakeList: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FromHeight", wireType)
+			}
+			m.FromHeight = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.FromHeight |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Entries", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Entries = append(m.Entries, StakeListEntry{})
+			if err := m.Entries[len(m.Entries)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Nonces", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowNativeStaking
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthNativeStaking
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Nonces = append(m.Nonces, ReflectedNonce{})
+			if err := m.Nonces[len(m.Nonces)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
 			}
 			iNdEx = postIndex
 		default:

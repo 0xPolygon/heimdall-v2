@@ -53,6 +53,9 @@ message GenesisState {
       [ (gogoproto.nullable) = false ];
   // Sequences of the processed Polygon staking events.
   repeated string polygon_sequences = 14;
+  // The Polygon stake lists a checkpoint in flight can still refer to, by
+  // height.
+  repeated StakeList stake_lists = 15 [ (gogoproto.nullable) = false ];
 }
 
 // ValidatorSigner maps a validator ID to its current signer address.

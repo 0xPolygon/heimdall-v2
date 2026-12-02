@@ -181,6 +181,9 @@ func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisStat
 	for _, sequence := range data.PolygonSequences {
 		errs = append(errs, k.polygonSequences.Set(ctx, sequence))
 	}
+	for _, list := range data.StakeLists {
+		errs = append(errs, k.stakeLists.Set(ctx, list.FromHeight, list))
+	}
 
 	if err := errors.Join(errs...); err != nil {
 		panic(fmt.Errorf("error importing native staking while initializing stake genesis: %w", err))
@@ -190,7 +193,8 @@ func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisStat
 // exportNativeStaking fills in the state of Polygon-native staking. The open participation period
 // and the parameters are left unset when nothing is stored for them.
 func (k Keeper) exportNativeStaking(ctx context.Context, data *types.GenesisState) {
-	var errs [7]error
+	var errs [8]error
+	data.StakeLists, errs[7] = k.GetStakeLists(ctx)
 	data.ValidatorStakes, errs[0] = k.GetValidatorStakes(ctx)
 	data.ValidatorStatusRecords, errs[1] = allRecords(ctx, k.validatorStatusRecords)
 	data.ParticipationReports, errs[2] = allRecords(ctx, k.participationReports)

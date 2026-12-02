@@ -350,3 +350,118 @@ func TestPolygonEventsStoreFaults(t *testing.T) {
 	keeper.SetValidatorIDToSignerAddr(ctx, 50, types.SignerAddress(pubKey))
 	require.Error(t, stakeUpdate(50, 1)(&env{ctx: ctx, keeper: &keeper}))
 }
+
+// The stake list decides what Ethereum counts, so a store fault while it is built, snapshotted
+// or applied must fail the operation, not produce a shorter list.
+func TestStakeListStoreFaults(t *testing.T) {
+	helper.SetNativeStakingHeight(1)
+	t.Cleanup(func() { helper.SetNativeStakingHeight(0) })
+
+	type env struct {
+		ctx    sdk.Context
+		keeper *stakeKeeper.Keeper
+		store  corestore.KVStore
+	}
+	endBlock := func(e *env) error {
+		_, err := e.keeper.EndBlocker(e.ctx.WithBlockHeight(5))
+		return err
+	}
+	polygonStake := func(valID uint64) func(*env) error {
+		return func(e *env) error {
+			stake, err := e.keeper.GetValidatorStake(e.ctx, valID)
+			require.NoError(t, err)
+			stake.PolygonStake, stake.PolygonNonce = tenthsOfPOL(10), 1
+			return e.keeper.SetValidatorStake(e.ctx, stake)
+		}
+	}
+	held := func(mutate func(*types.ValidatorStake)) func(*env) error {
+		return func(e *env) error {
+			stake, err := e.keeper.GetValidatorStake(e.ctx, 1)
+			require.NoError(t, err)
+			stake.Registration, stake.PolygonNonce = types.Registration_REGISTRATION_POLYGON, 1
+			mutate(&stake)
+			return e.keeper.SetValidatorStake(e.ctx, stake)
+		}
+	}
+	heldExit := held(func(s *types.ValidatorStake) { s.PendingExitNonce = 1 })
+	heldSigner := held(func(s *types.ValidatorStake) {
+		s.PendingSignerPubKey, s.PendingSignerNonce = secp256k1.GenPrivKey().PubKey().Bytes(), 1
+	})
+	reflecting := types.StakeList{Nonces: []types.ReflectedNonce{{ValId: 1, Nonce: 1}}}
+	applySigned := func(e *env) error { return e.keeper.ApplySignedStakeList(e.ctx, reflecting) }
+	accept := func(e *env) error { return e.keeper.AcceptStakeList(e.ctx, reflecting) }
+	weights := func(e *env) error {
+		_, err := e.keeper.CheckpointWeights(e.ctx, &types.StakeList{})
+		return err
+	}
+	garbage := func(key []byte) func(*env) error {
+		return func(e *env) error { return e.store.Set(key, []byte{0xff}) }
+	}
+	all := func(steps ...func(*env) error) func(*env) error {
+		return func(e *env) error {
+			for _, step := range steps {
+				if err := step(e); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	unknownSigner := func(e *env) error {
+		e.keeper.SetValidatorIDToSignerAddr(e.ctx, 50, types.SignerAddress(secp256k1.GenPrivKey().PubKey().Bytes()))
+		stake := types.NewValidatorStake(50)
+		stake.PolygonStake = tenthsOfPOL(10)
+		return e.keeper.SetValidatorStake(e.ctx, stake)
+	}
+	listKey := binary.BigEndian.AppendUint64(append([]byte{}, types.StakeListKey...), 3)
+
+	tests := []struct {
+		name      string
+		prefix    []byte
+		failReads bool
+		prepare   func(*env) error
+		op        func(*env) error
+	}{
+		{name: "stake record of a validator entering the set", prepare: garbage(stakeRecordKey(2)), op: endBlock},
+		{name: "stake record while building the list", prepare: all(endBlock, garbage(stakeRecordKey(500))), op: endBlock},
+		{name: "signer lookup while building the list", prefix: types.SignerKey, failReads: true, prepare: all(polygonStake(1), endBlock), op: endBlock},
+		{name: "validator record while building the list", prepare: all(endBlock, unknownSigner), op: endBlock},
+		{name: "stake list write", prefix: types.StakeListKey, prepare: polygonStake(1), op: endBlock},
+		{name: "stored stake list", prepare: garbage(listKey), op: endBlock},
+		{name: "status changes clear", prefix: types.StatusChangeKey, prepare: all(polygonStake(1), accept), op: endBlock},
+		{name: "weights with an unreadable stake record", prepare: garbage(stakeRecordKey(1)), op: weights},
+		{name: "signed list with an unreadable stake record", prepare: garbage(stakeRecordKey(1)), op: applySigned},
+		{name: "signed list making an exit effective", prefix: types.ValidatorStakeKey, prepare: heldExit, op: applySigned},
+		{name: "signed list making a signer change effective", prefix: types.ValidatorsKey, failReads: true, prepare: heldSigner, op: applySigned},
+		{name: "accepted list with an unreadable stake record", prepare: garbage(stakeRecordKey(1)), op: accept},
+		{name: "accepted list moving a nonce", prefix: types.StatusChangeKey, prepare: polygonStake(1), op: accept},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			key := storetypes.NewKVStoreKey(types.StoreKey)
+			failWrites, failReads := false, false
+			storeService := failingStoreService{KVStoreService: runtime.NewKVStoreService(key), prefix: tc.prefix, fail: &failWrites, failReads: &failReads}
+			ctx, keeper := newGenesisTestKeeper(t, storeService, key)
+			keeper.InitGenesis(ctx, exportedGenesis(t))
+			e := &env{ctx: ctx, keeper: &keeper, store: storeService.KVStoreService.OpenKVStore(ctx)}
+
+			if tc.prepare != nil {
+				require.NoError(t, tc.prepare(e))
+			}
+			failWrites, failReads = tc.prefix != nil && !tc.failReads, tc.failReads
+			require.Error(t, tc.op(e))
+		})
+	}
+
+	// a signed list that makes nothing effective writes nothing
+	key := storetypes.NewKVStoreKey(types.StoreKey)
+	failWrites := false
+	storeService := failingStoreService{KVStoreService: runtime.NewKVStoreService(key), prefix: types.ValidatorStakeKey, fail: &failWrites}
+	ctx, keeper := newGenesisTestKeeper(t, storeService, key)
+	keeper.InitGenesis(ctx, exportedGenesis(t))
+	e := &env{ctx: ctx, keeper: &keeper}
+	require.NoError(t, polygonStake(1)(e))
+	failWrites = true
+	require.NoError(t, applySigned(e))
+}

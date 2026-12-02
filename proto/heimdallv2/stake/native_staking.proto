@@ -63,6 +63,13 @@ message ValidatorStake {
   uint64 pending_signer_nonce = 10 [ (amino.dont_omitempty) = true ];
   // Set once an exit on Polygon is in effect.
   bool exited = 11 [ (amino.dont_omitempty) = true ];
+  // Polygon nonce of the validator's latest staking event reflected in a
+  // Polygon stake list that Ethereum has accepted. 0 if there is none.
+  uint64 accepted_nonce = 12 [ (amino.dont_omitempty) = true ];
+  // Set once a signed Polygon stake list has given the validator's signer.
+  // From then on Ethereum takes the signer from the list, so the list can
+  // drop the validator.
+  bool signer_listed = 13 [ (amino.dont_omitempty) = true ];
 }
 
 // Params holds the parameters of Polygon-native staking.
@@ -86,4 +93,50 @@ message PendingValidator {
   uint64 val_id = 1 [ (amino.dont_omitempty) = true ];
   // Uncompressed public key of the validator's signer.
   bytes pub_key = 2 [ (amino.dont_omitempty) = true ];
+}
+
+// StakeListEntry is one validator in a Polygon stake list: what Ethereum
+// cannot see in its own ledger. Amounts are in wei.
+message StakeListEntry {
+  option (gogoproto.equal) = true;
+  // The validator's ID.
+  uint64 validator_id = 1 [ (amino.dont_omitempty) = true ];
+  // POL staked with the validator on Polygon or in transit to it.
+  string stake = 2 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // POL Heimdall has recorded as migrated off the validator's Ethereum stake.
+  string migrated = 3 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (amino.dont_omitempty) = true
+  ];
+  // The validator's signer if it is registered on Polygon, empty if not.
+  string signer = 4 [ (amino.dont_omitempty) = true ];
+}
+
+// ReflectedNonce is the Polygon nonce of a validator's latest staking event
+// that a Polygon stake list reflects.
+message ReflectedNonce {
+  option (gogoproto.equal) = true;
+  uint64 val_id = 1 [ (amino.dont_omitempty) = true ];
+  uint64 nonce = 2 [ (amino.dont_omitempty) = true ];
+}
+
+// StakeList is the Polygon stake list as of the end of a Heimdall block. A
+// checkpoint carries the hash of its entries, and Ethereum weighs the next
+// checkpoint's signatures with them.
+message StakeList {
+  option (gogoproto.equal) = true;
+  // Height from which the list holds, until a later list replaces it.
+  uint64 from_height = 1 [ (amino.dont_omitempty) = true ];
+  // Entries in validator ID order.
+  repeated StakeListEntry entries = 2
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // Reflected nonces in validator ID order, for every validator with a
+  // Polygon staking event, named in the list or not.
+  repeated ReflectedNonce nonces = 3
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }

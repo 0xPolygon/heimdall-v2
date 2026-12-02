@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"cosmossdk.io/collections"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/ethereum/go-ethereum/common"
 
@@ -179,16 +178,8 @@ func (k *Keeper) exitOnPolygon(ctx context.Context, stake *types.ValidatorStake,
 // refreshVotingPower sets the validator's voting power from its stake record. A validator that
 // has exited on either chain keeps none, and one with no validator record yet has none to set.
 func (k *Keeper) refreshVotingPower(ctx context.Context, stake types.ValidatorStake) error {
-	signer, err := k.signer.Get(ctx, stake.ValId)
-	if err != nil {
-		if errors.Is(err, collections.ErrNotFound) {
-			return nil
-		}
-		return err
-	}
-
-	validator, err := k.GetValidatorInfo(ctx, signer)
-	if err != nil {
+	validator, err := k.validatorOf(ctx, stake.ValId)
+	if err != nil || validator == nil {
 		return err
 	}
 
@@ -197,7 +188,7 @@ func (k *Keeper) refreshVotingPower(ctx context.Context, stake types.ValidatorSt
 		validator.VotingPower = 0
 	}
 
-	return k.AddValidator(ctx, validator)
+	return k.AddValidator(ctx, *validator)
 }
 
 // stakeAfterUpdate applies a Polygon stake update to the record. It fails for an update that

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -89,38 +90,62 @@ func (k *Keeper) SetNativeStakingParams(ctx context.Context, params types.Params
 }
 
 // recordValidatorStatus creates this block's validator status record: one entry, with its full
-// status, for each validator that entered or left the set. Membership is compared by validator
-// ID, so a signer change is not a status change. The first record lists every validator in the
-// set, which gives the staking contract its starting point.
+// status, for each validator that entered or left the set or whose accepted nonce moved.
+// Membership is compared by validator ID, so a signer change is not a status change. The first
+// record lists every validator in the set, which gives the staking contract its starting point.
 func (k *Keeper) recordValidatorStatus(ctx context.Context, before, after types.ValidatorSet) error {
-	last, err := lastRecordID(ctx, k.validatorStatusRecords)
-	if err != nil {
+	last, errLast := lastRecordID(ctx, k.validatorStatusRecords)
+	changed, errChanged := k.takeStatusChanges(ctx)
+	if err := errors.Join(errLast, errChanged); err != nil {
 		return err
 	}
 
-	wasInSet, inSet := validatorSetIDs(before), validatorSetIDs(after)
-
-	var statuses []types.ValidatorStatus
-	for id := range inSet {
-		if _, ok := wasInSet[id]; !ok || last == 0 {
-			statuses = append(statuses, types.ValidatorStatus{ValidatorId: id, InSet: true})
-		}
-	}
-	for id := range wasInSet {
-		if _, ok := inSet[id]; !ok {
-			statuses = append(statuses, types.ValidatorStatus{ValidatorId: id})
-		}
-	}
-	if len(statuses) == 0 {
+	inSet := validatorSetIDs(after)
+	addMembershipChanges(changed, validatorSetIDs(before), inSet, last == 0)
+	if len(changed) == 0 {
 		return nil
 	}
-	slices.SortFunc(statuses, func(a, b types.ValidatorStatus) int { return cmp.Compare(a.ValidatorId, b.ValidatorId) })
 
-	return k.validatorStatusRecords.Set(ctx, last+1, types.ValidatorStatusRecord{
-		Id:         last + 1,
-		RecordTime: sdk.UnwrapSDKContext(ctx).BlockTime(),
-		Validators: statuses,
+	record := types.ValidatorStatusRecord{Id: last + 1, RecordTime: sdk.UnwrapSDKContext(ctx).BlockTime()}
+	for _, id := range slices.Sorted(maps.Keys(changed)) {
+		// a validator with no stake record has had no Polygon event for Ethereum to accept
+		stake, err := k.validatorStakes.Get(ctx, id)
+		if err != nil && !errors.Is(err, collections.ErrNotFound) {
+			return err
+		}
+
+		_, ok := inSet[id]
+		record.Validators = append(record.Validators, types.ValidatorStatus{ValidatorId: id, InSet: ok, AcceptedNonce: stake.AcceptedNonce})
+	}
+
+	return k.validatorStatusRecords.Set(ctx, record.Id, record)
+}
+
+// addMembershipChanges adds the IDs in exactly one of the two sets, and every ID of after for the
+// first record.
+func addMembershipChanges(changed, before, after map[uint64]struct{}, first bool) {
+	for id := range after {
+		if _, ok := before[id]; !ok || first {
+			changed[id] = struct{}{}
+		}
+	}
+	for id := range before {
+		if _, ok := after[id]; !ok {
+			changed[id] = struct{}{}
+		}
+	}
+}
+
+// takeStatusChanges returns the validators whose accepted nonce moved in this block, and clears
+// the set.
+func (k *Keeper) takeStatusChanges(ctx context.Context) (map[uint64]struct{}, error) {
+	changed := make(map[uint64]struct{})
+	err := k.statusChanges.Walk(ctx, nil, func(id uint64) (bool, error) {
+		changed[id] = struct{}{}
+		return false, nil
 	})
+
+	return changed, errors.Join(err, k.statusChanges.Clear(ctx, nil))
 }
 
 func validatorSetIDs(set types.ValidatorSet) map[uint64]struct{} {

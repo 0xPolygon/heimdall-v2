@@ -41,6 +41,8 @@ type Keeper struct {
 	nativeStakingParams    collections.Item[types.Params]
 	pendingValidators      collections.Map[uint64, types.PendingValidator]
 	polygonSequences       collections.KeySet[string]
+	stakeLists             collections.Map[uint64, types.StakeList]
+	statusChanges          collections.KeySet[uint64]
 
 	setupComplete bool
 }
@@ -77,6 +79,8 @@ func NewKeeper(
 		nativeStakingParams:    collections.NewItem(sb, types.NativeStakingParamsKey, "native_staking_params", codec.CollValue[types.Params](cdc)),
 		pendingValidators:      collections.NewMap(sb, types.PendingValidatorKey, "pending_validator", collections.Uint64Key, codec.CollValue[types.PendingValidator](cdc)),
 		polygonSequences:       collections.NewKeySet(sb, types.PolygonSequenceKey, "polygon_sequence", collections.StringKey),
+		stakeLists:             collections.NewMap(sb, types.StakeListKey, "stake_list", collections.Uint64Key, codec.CollValue[types.StakeList](cdc)),
+		statusChanges:          collections.NewKeySet(sb, types.StatusChangeKey, "status_change", collections.Uint64Key),
 
 		setupComplete: false,
 	}
