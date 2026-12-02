@@ -38,4 +38,10 @@ var (
 
 	// BufferedCheckpointHeightPrefixKey represents the prefix for the height the buffered checkpoint was installed at
 	BufferedCheckpointHeightPrefixKey = collections.NewPrefix([]byte{0x87})
+
+	// SignedCheckpointPrefixKey represents the prefix for each checkpoint signed since the native staking fork and not yet accepted
+	SignedCheckpointPrefixKey = collections.NewPrefix([]byte{0x88})
+
+	// AcceptedStakeListPrefixKey represents the prefix for the Polygon stake list of the last accepted checkpoint
+	AcceptedStakeListPrefixKey = collections.NewPrefix([]byte{0x89})
 )

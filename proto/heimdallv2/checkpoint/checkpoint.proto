@@ -6,6 +6,7 @@ import "google/protobuf/duration.proto";
 
 import "cosmos_proto/cosmos.proto";
 import "amino/amino.proto";
+import "heimdallv2/stake/native_staking.proto";
 
 option go_package = "github.com/0xPolygon/heimdall-v2/x/checkpoint/types";
 
@@ -52,4 +53,18 @@ message Params {
   uint64 max_checkpoint_length = 3 [ (amino.dont_omitempty) = true ];
   // Average time between blocks on the child (Bor) chain in seconds.
   uint64 child_chain_block_interval = 4 [ (amino.dont_omitempty) = true ];
+}
+
+// SignedCheckpoint is a checkpoint validators have signed since the native
+// staking fork that Ethereum has not accepted yet, with what was signed.
+message SignedCheckpoint {
+  Checkpoint checkpoint = 1
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // The bytes validators signed: the checkpoint's fields and the hash of
+  // stake_list, 224 bytes.
+  bytes sign_data = 2 [ (amino.dont_omitempty) = true ];
+  // The Polygon stake list whose hash the checkpoint carries. Once Ethereum
+  // accepts the checkpoint, it weighs the next one's signatures with it.
+  heimdallv2.stake.StakeList stake_list = 3
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }

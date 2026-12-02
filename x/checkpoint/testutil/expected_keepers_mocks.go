@@ -75,6 +75,49 @@ func (m *MockStakeKeeper) EXPECT() *MockStakeKeeperMockRecorder {
 	return m.recorder
 }
 
+// AcceptStakeList mocks base method.
+func (m *MockStakeKeeper) AcceptStakeList(ctx context.Context, list types1.StakeList) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AcceptStakeList", ctx, list)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AcceptStakeList indicates an expected call of AcceptStakeList.
+func (mr *MockStakeKeeperMockRecorder) AcceptStakeList(ctx, list interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcceptStakeList", reflect.TypeOf((*MockStakeKeeper)(nil).AcceptStakeList), ctx, list)
+}
+
+// ApplySignedStakeList mocks base method.
+func (m *MockStakeKeeper) ApplySignedStakeList(ctx context.Context, list types1.StakeList) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ApplySignedStakeList", ctx, list)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ApplySignedStakeList indicates an expected call of ApplySignedStakeList.
+func (mr *MockStakeKeeperMockRecorder) ApplySignedStakeList(ctx, list interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ApplySignedStakeList", reflect.TypeOf((*MockStakeKeeper)(nil).ApplySignedStakeList), ctx, list)
+}
+
+// CheckpointWeights mocks base method.
+func (m *MockStakeKeeper) CheckpointWeights(ctx context.Context, accepted *types1.StakeList) ([]types1.SignerWeight, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CheckpointWeights", ctx, accepted)
+	ret0, _ := ret[0].([]types1.SignerWeight)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CheckpointWeights indicates an expected call of CheckpointWeights.
+func (mr *MockStakeKeeperMockRecorder) CheckpointWeights(ctx, accepted interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CheckpointWeights", reflect.TypeOf((*MockStakeKeeper)(nil).CheckpointWeights), ctx, accepted)
+}
+
 // GetCurrentProposer mocks base method.
 func (m *MockStakeKeeper) GetCurrentProposer(ctx context.Context) *types1.Validator {
 	m.ctrl.T.Helper()
@@ -116,6 +159,21 @@ func (m *MockStakeKeeper) IncrementAccum(ctx context.Context, times int) error {
 func (mr *MockStakeKeeperMockRecorder) IncrementAccum(ctx, times interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IncrementAccum", reflect.TypeOf((*MockStakeKeeper)(nil).IncrementAccum), ctx, times)
+}
+
+// StakeListAt mocks base method.
+func (m *MockStakeKeeper) StakeListAt(ctx context.Context, height uint64) (types1.StakeList, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StakeListAt", ctx, height)
+	ret0, _ := ret[0].(types1.StakeList)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StakeListAt indicates an expected call of StakeListAt.
+func (mr *MockStakeKeeperMockRecorder) StakeListAt(ctx, height interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StakeListAt", reflect.TypeOf((*MockStakeKeeper)(nil).StakeListAt), ctx, height)
 }
 
 // MockChainManagerKeeper is a mock of ChainManagerKeeper interface.

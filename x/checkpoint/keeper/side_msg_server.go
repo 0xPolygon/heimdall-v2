@@ -443,7 +443,7 @@ func (srv *sideMsgServer) PostHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 	}
 
 	// add checkpoint to buffer with root hash and account hash
-	if err = srv.SetCheckpointBuffer(ctx, types.Checkpoint{
+	checkpointBuffer = types.Checkpoint{
 		Id:         lastCheckpoint.Id + 1,
 		StartBlock: msg.StartBlock,
 		EndBlock:   msg.EndBlock,
@@ -451,8 +451,13 @@ func (srv *sideMsgServer) PostHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 		Proposer:   msg.Proposer,
 		BorChainId: msg.BorChainId,
 		Timestamp:  timeStamp,
-	}); err != nil {
+	}
+	if err = srv.SetCheckpointBuffer(ctx, checkpointBuffer); err != nil {
 		logger.Error("Failed to set checkpoint buffer", "Error", err)
+		return err
+	}
+
+	if err = srv.recordSignedCheckpoint(ctx, msg, checkpointBuffer); err != nil {
 		return err
 	}
 
@@ -516,6 +521,11 @@ func (srv *sideMsgServer) PostHandleMsgCheckpointAck(ctx sdk.Context, sdkMsg sdk
 	if IsBufferedCheckpointZero(checkpointObj) {
 		logger.Debug("No checkpoint in buffer, cannot process checkpoint ack in postHandler")
 		return errors.New("no checkpoint in buffer, cannot process checkpoint ack in postHandler")
+	}
+
+	// Ethereum may have accepted an earlier signed checkpoint than the buffered one
+	if err = srv.acceptSignedCheckpoint(ctx, &checkpointObj, msg); err != nil {
+		return err
 	}
 
 	// invalid start block

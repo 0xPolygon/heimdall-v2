@@ -17,6 +17,7 @@ import (
 	util "github.com/0xPolygon/heimdall-v2/common/hex"
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
+	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
 // Keeper of the x/checkpoint store
@@ -40,6 +41,9 @@ type Keeper struct {
 
 	checkpointSignatures       collections.Item[types.CheckpointSignatures]
 	checkpointSignaturesTxHash collections.Item[string]
+
+	signedCheckpoints collections.Map[string, types.SignedCheckpoint]
+	acceptedStakeList collections.Item[stakeTypes.StakeList]
 }
 
 // NewKeeper creates a new checkpoint Keeper instance
@@ -81,6 +85,9 @@ func NewKeeper(
 		ackCount:                   collections.NewItem(sb, types.AckCountPrefixKey, "ack_count", collections.Uint64Value),
 		checkpointSignatures:       collections.NewItem(sb, types.CheckpointSignaturesPrefixKey, "checkpoint_signatures", codec.CollValue[types.CheckpointSignatures](cdc)),
 		checkpointSignaturesTxHash: collections.NewItem(sb, types.CheckpointSignaturesTxHashPrefixKey, "checkpoint_signatures_tx_hash", collections.StringValue),
+
+		signedCheckpoints: collections.NewMap(sb, types.SignedCheckpointPrefixKey, "signed_checkpoints", collections.StringKey, codec.CollValue[types.SignedCheckpoint](cdc)),
+		acceptedStakeList: collections.NewItem(sb, types.AcceptedStakeListPrefixKey, "accepted_stake_list", codec.CollValue[stakeTypes.StakeList](cdc)),
 	}
 
 	// build the schema and set it in the keeper

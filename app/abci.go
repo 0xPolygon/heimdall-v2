@@ -422,7 +422,7 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 						continue
 					}
 
-					nonRpVoteExt = packExtensionWithVote(checkpointMsg.GetSideSignBytes())
+					nonRpVoteExt = packExtensionWithVote(app.checkpointSignBytes(ctx, req.Height, checkpointMsg))
 				}
 
 				// add the side handler results (YES/NO/UNSPECIFIED votes) to the side tx response
@@ -926,7 +926,7 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 		logger.Debug("Majority non-rp vote extension too short, skipping checkpoint signature storage",
 			"len", len(majorityExt))
 	} else {
-		checkpointTxHash = findCheckpointTx(txs, majorityExt[1:], app, logger) // skip the first byte because it's the vote
+		checkpointTxHash = app.finishedCheckpointTx(ctx, req.Height, txs, majorityExt, extVoteInfo, approvedTxsMap)
 		if checkpointTxHash == "" {
 			// majority VE doesn't match any checkpoint tx in the block, or we're using a dummy VE
 			logger.Debug("Majority non-rp vote extension does not match any checkpoint tx in block, skipping signature storage")
@@ -1007,6 +1007,47 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 	}
 
 	return app.ModuleManager.PreBlock(ctx)
+}
+
+// checkpointSignBytes returns the bytes validators sign for a checkpoint transaction in the block
+// at txHeight. If the Polygon stake list cannot be read they sign the checkpoint's own fields,
+// which no one else signs from the native staking fork, so the checkpoint is proposed again.
+func (app *HeimdallApp) checkpointSignBytes(ctx sdk.Context, txHeight int64, msg *checkpointTypes.MsgCheckpoint) []byte {
+	signBytes, err := app.CheckpointKeeper.CheckpointSignBytes(ctx, txHeight, msg)
+	if err != nil {
+		app.Logger().Error("Error occurred while building the checkpoint sign bytes", "error", err)
+		return msg.GetSideSignBytes()
+	}
+
+	return signBytes
+}
+
+// finishedCheckpointTx returns the hash of the checkpoint transaction in the previous block that
+// most of the voting power signed, or "" when there is none. From the native staking fork an
+// approved checkpoint also needs signers that hold more than two thirds of what Ethereum will
+// count. One that falls short is not finished: its signatures are not stored, its post-handler
+// does not run, and it is proposed again.
+func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs [][]byte, majorityExt []byte, extVoteInfo []abci.ExtendedVoteInfo, approved map[string]bool) string {
+	// the transactions were voted on at the previous height
+	txHeight := height - 1
+	// the first byte of the extension is the vote
+	txHash := findCheckpointTx(txs, majorityExt[1:], app, func(msg *checkpointTypes.MsgCheckpoint) []byte {
+		return app.checkpointSignBytes(ctx, txHeight, msg)
+	}, app.Logger())
+	if txHash == "" || !approved[txHash] || !helper.IsNativeStaking(txHeight) {
+		return txHash
+	}
+
+	signed, err := app.CheckpointKeeper.SignedByEthereumMajority(ctx, getCheckpointSignatures(height, majorityExt, extVoteInfo))
+	if err == nil && signed {
+		return txHash
+	}
+	if err == nil {
+		metrics.RecordCheckpointSignerShortfall()
+	}
+	app.Logger().Error("Not finishing a checkpoint whose signers are not known to hold enough of what Ethereum will count", "txHash", txHash, "error", err)
+
+	return ""
 }
 
 // afterMilestone runs what follows from an added milestone: its votes count towards the

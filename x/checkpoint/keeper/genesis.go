@@ -2,6 +2,8 @@ package keeper
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/cosmos/cosmos-sdk/codec/address"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -111,6 +113,34 @@ func (k Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) {
 			panic(err)
 		}
 	}
+
+	k.importNativeStaking(ctx, data)
+}
+
+// importNativeStaking restores the signed checkpoints and the Polygon stake list Ethereum holds.
+func (k Keeper) importNativeStaking(ctx context.Context, data *types.GenesisState) {
+	var errs []error
+	for _, signed := range data.SignedCheckpoints {
+		errs = append(errs, k.signedCheckpoints.Set(ctx, signedCheckpointKey(signed), signed))
+	}
+	if data.AcceptedStakeList != nil {
+		errs = append(errs, k.acceptedStakeList.Set(ctx, *data.AcceptedStakeList))
+	}
+
+	if err := errors.Join(errs...); err != nil {
+		panic(fmt.Errorf("error importing native staking while initializing checkpoint genesis: %w", err))
+	}
+}
+
+// exportNativeStaking fills in the signed checkpoints and the Polygon stake list Ethereum holds.
+func (k Keeper) exportNativeStaking(ctx context.Context, data *types.GenesisState) {
+	var errSigned, errAccepted error
+	data.SignedCheckpoints, errSigned = k.GetSignedCheckpoints(ctx)
+	data.AcceptedStakeList, errAccepted = k.GetAcceptedStakeList(ctx)
+
+	if err := errors.Join(errSigned, errAccepted); err != nil {
+		panic(fmt.Errorf("error exporting native staking: %w", err))
+	}
 }
 
 // ExportGenesis returns a GenesisState for a given context and keeper of
@@ -153,7 +183,7 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		return nil
 	}
 
-	return &types.GenesisState{
+	data := &types.GenesisState{
 		Params:                     params,
 		BufferedCheckpoint:         &bufferedCheckpoint,
 		LastNoAck:                  lastNoAck,
@@ -162,4 +192,7 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		CheckpointSignatures:       checkpointSignatures,
 		CheckpointSignaturesTxhash: checkpointSignaturesTxHash,
 	}
+	k.exportNativeStaking(ctx, data)
+
+	return data
 }

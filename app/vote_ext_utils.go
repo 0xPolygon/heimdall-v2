@@ -1238,7 +1238,7 @@ func getValidatorPublicKey(validator *stakeTypes.Validator) (cmtCrypto.PubKey, e
 
 // findCheckpointTx finds the checkpoint tx from the given txs that generated the given extension
 // If no such tx is found, an empty string is returned
-func findCheckpointTx(txs [][]byte, extension []byte, txDecoder txDecoder, logger log.Logger) string {
+func findCheckpointTx(txs [][]byte, extension []byte, txDecoder txDecoder, signBytes func(*checkpointTypes.MsgCheckpoint) []byte, logger log.Logger) string {
 	for _, rawTx := range txs {
 		tx, err := txDecoder.TxDecode(rawTx)
 		if err != nil {
@@ -1255,9 +1255,7 @@ func findCheckpointTx(txs [][]byte, extension []byte, txDecoder txDecoder, logge
 					continue
 				}
 
-				signBytes := checkpointMsg.GetSideSignBytes()
-
-				if bytes.Equal(signBytes, extension) {
+				if bytes.Equal(signBytes(checkpointMsg), extension) {
 					var txBytes cometTypes.Tx = rawTx
 					return common.Bytes2Hex(txBytes.Hash())
 				}

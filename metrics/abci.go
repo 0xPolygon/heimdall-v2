@@ -175,6 +175,18 @@ var (
 		[]string{"threshold"},
 	)
 
+	// CheckpointSignerShortfallTotal counts approved checkpoints that were not finished because
+	// their signers held too little of what Ethereum will count. A steady rise means checkpoints
+	// are being proposed again and again without one reaching Ethereum.
+	CheckpointSignerShortfallTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Namespace: Namespace,
+			Subsystem: "checkpoint",
+			Name:      "signer_shortfall_total",
+			Help:      "Number of approved checkpoints not finished because their signers held too little of the stake Ethereum counts",
+		},
+	)
+
 	// VoteExtensionRejectedTotal counts VerifyVoteExtension turns that rejected a
 	// peer's vote extension, labeled by the specific validation failure. A
 	// rejected vote extension does not count toward the 2/3 (or 1/3) majority
@@ -265,6 +277,11 @@ func RecordMilestoneNoNewHeaders() {
 // given voting-power threshold ("two_thirds" or "one_third").
 func RecordMilestoneMajorityFound(threshold string) {
 	MilestoneMajorityFoundTotal.WithLabelValues(threshold).Inc()
+}
+
+// RecordCheckpointSignerShortfall increments the checkpoint signer shortfall counter.
+func RecordCheckpointSignerShortfall() {
+	CheckpointSignerShortfallTotal.Inc()
 }
 
 // RecordVoteExtensionRejected increments the vote-extension-rejection counter
