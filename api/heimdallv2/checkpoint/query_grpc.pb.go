@@ -24,6 +24,7 @@ const (
 	Query_GetAckCount_FullMethodName             = "/heimdallv2.checkpoint.Query/GetAckCount"
 	Query_GetCheckpointLatest_FullMethodName     = "/heimdallv2.checkpoint.Query/GetCheckpointLatest"
 	Query_GetCheckpointBuffer_FullMethodName     = "/heimdallv2.checkpoint.Query/GetCheckpointBuffer"
+	Query_GetSignedCheckpoints_FullMethodName    = "/heimdallv2.checkpoint.Query/GetSignedCheckpoints"
 	Query_GetLastNoAck_FullMethodName            = "/heimdallv2.checkpoint.Query/GetLastNoAck"
 	Query_GetNextCheckpoint_FullMethodName       = "/heimdallv2.checkpoint.Query/GetNextCheckpoint"
 	Query_GetCheckpointList_FullMethodName       = "/heimdallv2.checkpoint.Query/GetCheckpointList"
@@ -47,6 +48,10 @@ type QueryClient interface {
 	// GetCheckpointBuffer queries the checkpoint currently in the buffer.
 	// The buffer holds a checkpoint while validators submit acks/no-acks.
 	GetCheckpointBuffer(ctx context.Context, in *QueryCheckpointBufferRequest, opts ...grpc.CallOption) (*QueryCheckpointBufferResponse, error)
+	// GetSignedCheckpoints queries the checkpoints signed since the native
+	// staking fork that Ethereum has not accepted yet, with the bytes that were
+	// signed, and the Polygon stake list Ethereum holds.
+	GetSignedCheckpoints(ctx context.Context, in *QuerySignedCheckpointsRequest, opts ...grpc.CallOption) (*QuerySignedCheckpointsResponse, error)
 	// GetLastNoAck queries the ID of the last checkpoint that received a no-ack.
 	GetLastNoAck(ctx context.Context, in *QueryLastNoAckRequest, opts ...grpc.CallOption) (*QueryLastNoAckResponse, error)
 	// GetNextCheckpoint prepares and returns the next checkpoint to be proposed.
@@ -106,6 +111,15 @@ func (c *queryClient) GetCheckpointLatest(ctx context.Context, in *QueryCheckpoi
 func (c *queryClient) GetCheckpointBuffer(ctx context.Context, in *QueryCheckpointBufferRequest, opts ...grpc.CallOption) (*QueryCheckpointBufferResponse, error) {
 	out := new(QueryCheckpointBufferResponse)
 	err := c.cc.Invoke(ctx, Query_GetCheckpointBuffer_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) GetSignedCheckpoints(ctx context.Context, in *QuerySignedCheckpointsRequest, opts ...grpc.CallOption) (*QuerySignedCheckpointsResponse, error) {
+	out := new(QuerySignedCheckpointsResponse)
+	err := c.cc.Invoke(ctx, Query_GetSignedCheckpoints_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +187,10 @@ type QueryServer interface {
 	// GetCheckpointBuffer queries the checkpoint currently in the buffer.
 	// The buffer holds a checkpoint while validators submit acks/no-acks.
 	GetCheckpointBuffer(context.Context, *QueryCheckpointBufferRequest) (*QueryCheckpointBufferResponse, error)
+	// GetSignedCheckpoints queries the checkpoints signed since the native
+	// staking fork that Ethereum has not accepted yet, with the bytes that were
+	// signed, and the Polygon stake list Ethereum holds.
+	GetSignedCheckpoints(context.Context, *QuerySignedCheckpointsRequest) (*QuerySignedCheckpointsResponse, error)
 	// GetLastNoAck queries the ID of the last checkpoint that received a no-ack.
 	GetLastNoAck(context.Context, *QueryLastNoAckRequest) (*QueryLastNoAckResponse, error)
 	// GetNextCheckpoint prepares and returns the next checkpoint to be proposed.
@@ -204,6 +222,9 @@ func (UnimplementedQueryServer) GetCheckpointLatest(context.Context, *QueryCheck
 }
 func (UnimplementedQueryServer) GetCheckpointBuffer(context.Context, *QueryCheckpointBufferRequest) (*QueryCheckpointBufferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCheckpointBuffer not implemented")
+}
+func (UnimplementedQueryServer) GetSignedCheckpoints(context.Context, *QuerySignedCheckpointsRequest) (*QuerySignedCheckpointsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSignedCheckpoints not implemented")
 }
 func (UnimplementedQueryServer) GetLastNoAck(context.Context, *QueryLastNoAckRequest) (*QueryLastNoAckResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetLastNoAck not implemented")
@@ -319,6 +340,24 @@ func _Query_GetCheckpointBuffer_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).GetCheckpointBuffer(ctx, req.(*QueryCheckpointBufferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_GetSignedCheckpoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySignedCheckpointsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GetSignedCheckpoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_GetSignedCheckpoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GetSignedCheckpoints(ctx, req.(*QuerySignedCheckpointsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -439,6 +478,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCheckpointBuffer",
 			Handler:    _Query_GetCheckpointBuffer_Handler,
+		},
+		{
+			MethodName: "GetSignedCheckpoints",
+			Handler:    _Query_GetSignedCheckpoints_Handler,
 		},
 		{
 			MethodName: "GetLastNoAck",

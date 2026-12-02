@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -265,6 +266,40 @@ func (c *ContractCaller) SendCheckpoint(signedData []byte, sigs [][3]*big.Int, r
 	}
 
 	Logger.Info("Submitted new checkpoint to rootChain successfully", "txHash", tx.Hash().String())
+
+	return nil
+}
+
+// bridgePolygonRewardsSelector calls bridgePolygonRewards(), the one function of the upgraded
+// StakeManager that the bridge calls. It takes no arguments.
+var bridgePolygonRewardsSelector = crypto.Keccak256([]byte("bridgePolygonRewards()"))[:4]
+
+// polygonRewardsClient is what bridging the Polygon rewards needs from an Ethereum client.
+type polygonRewardsClient interface {
+	EthClient
+	bind.ContractTransactor
+}
+
+// BridgePolygonRewards asks the StakeManager to bridge the Polygon reward shares recorded since
+// the last call. Anyone can call it. It reverts when there is nothing to bridge, which shows up
+// here as a failed gas estimate.
+func (c *ContractCaller) BridgePolygonRewards(ctx context.Context, stakeManagerAddress common.Address) error {
+	return bridgePolygonRewards(ctx, GetConfig().EthRPCTimeout, GetMainClient(), stakeManagerAddress)
+}
+
+func bridgePolygonRewards(ctx context.Context, timeout time.Duration, client polygonRewardsClient, stakeManagerAddress common.Address) error {
+	auth, err := generateAuthObjWithClient(ctx, timeout, client, stakeManagerAddress, bridgePolygonRewardsSelector)
+	if err != nil {
+		return err
+	}
+	auth.Context = ctx
+
+	tx, err := bind.NewBoundContract(stakeManagerAddress, abi.ABI{}, nil, client, nil).RawTransact(auth, bridgePolygonRewardsSelector)
+	if err != nil {
+		return err
+	}
+
+	Logger.Info("Asked the StakeManager to bridge the Polygon rewards", "txHash", tx.Hash().String())
 
 	return nil
 }

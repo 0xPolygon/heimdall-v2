@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cosmos/cosmos-sdk/types/query"
@@ -112,6 +113,19 @@ func (q queryServer) GetCheckpointBuffer(ctx context.Context, _ *types.QueryChec
 	}
 
 	return &types.QueryCheckpointBufferResponse{Checkpoint: checkpoint}, nil
+}
+
+// GetSignedCheckpoints returns the checkpoints signed since the native staking fork that Ethereum
+// has not accepted yet, and the Polygon stake list it holds. The bridge submits a checkpoint with
+// the bytes that were signed, followed by that list.
+func (q queryServer) GetSignedCheckpoints(ctx context.Context, _ *types.QuerySignedCheckpointsRequest) (*types.QuerySignedCheckpointsResponse, error) {
+	signed, errSigned := q.k.GetSignedCheckpoints(ctx)
+	accepted, errAccepted := q.k.GetAcceptedStakeList(ctx)
+	if err := errors.Join(errSigned, errAccepted); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &types.QuerySignedCheckpointsResponse{SignedCheckpoints: signed, AcceptedStakeList: accepted}, nil
 }
 
 // GetLastNoAck returns the last no ack

@@ -4,12 +4,17 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/cometbft/cometbft/crypto/secp256k1"
 	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -353,4 +358,71 @@ func TestGenerateAuthObj_AppliesPerRPCTimeout(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Nil(t, auth)
 	require.Less(t, time.Since(start), time.Second)
+}
+
+// polygonRewardsStub is a mockEthClient that can also send a transaction.
+type polygonRewardsStub struct {
+	*mockEthClient
+	bind.ContractTransactor
+	sent    []*types.Transaction
+	sendErr error
+}
+
+func (s *polygonRewardsStub) PendingNonceAt(ctx context.Context, account common.Address) (uint64, error) {
+	return s.mockEthClient.PendingNonceAt(ctx, account)
+}
+
+func (s *polygonRewardsStub) SuggestGasTipCap(ctx context.Context) (*big.Int, error) {
+	return s.mockEthClient.SuggestGasTipCap(ctx)
+}
+
+func (s *polygonRewardsStub) EstimateGas(ctx context.Context, call ethereum.CallMsg) (uint64, error) {
+	return s.mockEthClient.EstimateGas(ctx, call)
+}
+
+func (s *polygonRewardsStub) SendTransaction(_ context.Context, tx *types.Transaction) error {
+	if s.sendErr != nil {
+		return s.sendErr
+	}
+	s.sent = append(s.sent, tx)
+
+	return nil
+}
+
+func TestBridgePolygonRewards(t *testing.T) {
+	// Not parallel: sets the global helper key.
+	SetTestPrivPubKey(secp256k1.GenPrivKey())
+	stakeManager := common.HexToAddress("0x00000000000000000000000000000000000000aa")
+	params := mockClientParams{blockNumber: 10, baseFee: big.NewInt(100), suggestedTip: big.NewInt(2), nonce: 7, gasLimit: 90_000, chainID: 1337}
+
+	stub := &polygonRewardsStub{mockEthClient: setupMockClient(params)}
+	require.NoError(t, bridgePolygonRewards(context.Background(), time.Second, stub, stakeManager))
+	require.Len(t, stub.sent, 1)
+	tx := stub.sent[0]
+	require.Equal(t, stakeManager, *tx.To())
+	require.Equal(t, common.FromHex("0x055b93c9"), tx.Data(), "bridgePolygonRewards()")
+	require.Equal(t, uint64(7), tx.Nonce())
+	require.Equal(t, uint64(90_000), tx.Gas())
+	require.Zero(t, tx.Value().Sign())
+
+	// nothing to bridge: the call reverts, which fails the gas estimate
+	reverting := &polygonRewardsStub{mockEthClient: setupMockClient(params)}
+	reverting.estimateGasFn = func(context.Context, ethereum.CallMsg) (uint64, error) {
+		return 0, errors.New("execution reverted")
+	}
+	require.ErrorContains(t, bridgePolygonRewards(context.Background(), time.Second, reverting, stakeManager), "execution reverted")
+	require.Empty(t, reverting.sent)
+
+	failing := &polygonRewardsStub{mockEthClient: setupMockClient(params), sendErr: errors.New("send failed")}
+	require.ErrorContains(t, bridgePolygonRewards(context.Background(), time.Second, failing, stakeManager), "send failed")
+
+	// the caller's own client: an Ethereum node that cannot be reached
+	unreachable := httptest.NewServer(http.NotFoundHandler())
+	unreachable.Close()
+	dialed, err := ethclient.Dial(unreachable.URL)
+	require.NoError(t, err)
+	prevClient := mainChainClient
+	mainChainClient = dialed
+	t.Cleanup(func() { mainChainClient = prevClient })
+	require.Error(t, (&ContractCaller{}).BridgePolygonRewards(context.Background(), stakeManager))
 }

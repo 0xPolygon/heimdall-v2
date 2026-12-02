@@ -12,6 +12,7 @@ const (
 	GetProposersByTimesMethod       = "GetProposersByTimes"
 	GetValidatorStatusRecordsMethod = "GetValidatorStatusRecords"
 	GetParticipationReportsMethod   = "GetParticipationReports"
+	GetValidatorStakeMethod         = "GetValidatorStake"
 
 	// Transaction API methods.
 

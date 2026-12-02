@@ -307,3 +307,30 @@ func (s *KeeperTestSuite) TestRecordListsRestEncoding() {
 func restGateway() *gwruntime.ServeMux {
 	return api.New(client.Context{}, log.NewNopLogger(), nil).GRPCGatewayRouter
 }
+
+func (s *KeeperTestSuite) TestQueryValidatorStake() {
+	ctx, require, keeper := s.ctx, s.Require(), s.stakeKeeper
+	queryServer := stakeKeeper.NewQueryServer(keeper)
+	testutil.LoadRandomValidatorSet(require, 2, keeper, ctx, false, 0, 0)
+
+	validator, err := keeper.GetValidatorFromValID(ctx, 1)
+	require.NoError(err)
+
+	res, err := queryServer.GetValidatorStake(ctx, &types.QueryValidatorStakeRequest{Id: 1})
+	require.NoError(err)
+	require.True(res.Stake.Equal(types.ValidatorStakeFromVotingPower(1, validator.VotingPower)), "derived from the voting power")
+
+	stored := res.Stake
+	stored.PolygonNonce, stored.PolygonStake = 4, math.NewInt(9)
+	require.NoError(keeper.SetValidatorStake(ctx, stored))
+	res, err = queryServer.GetValidatorStake(ctx, &types.QueryValidatorStakeRequest{Id: 1})
+	require.NoError(err)
+	require.Equal(uint64(4), res.Stake.PolygonNonce)
+
+	res, err = queryServer.GetValidatorStake(ctx, &types.QueryValidatorStakeRequest{Id: 77})
+	require.NoError(err)
+	require.True(res.Stake.Equal(types.NewValidatorStake(77)), "an unknown validator has nothing staked")
+
+	_, err = queryServer.GetValidatorStake(ctx, nil)
+	require.Equal(codes.InvalidArgument, status.Code(err))
+}

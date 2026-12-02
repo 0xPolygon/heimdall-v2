@@ -38,6 +38,7 @@ const (
 	ChainManagerParamsURL   = "/chainmanager/params"
 	ProposersURL            = "/stake/proposers/%v"
 	BufferedCheckpointURL   = "/checkpoints/buffer"
+	SignedCheckpointsURL    = "/checkpoints/signed"
 	LatestCheckpointURL     = "/checkpoints/latest"
 	CountCheckpointURL      = "/checkpoints/count"
 	CurrentProposerURL      = "/stake/proposers/current"

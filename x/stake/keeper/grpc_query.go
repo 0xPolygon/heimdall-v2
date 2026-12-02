@@ -102,6 +102,23 @@ func (q queryServer) GetValidatorById(ctx context.Context, req *types.QueryValid
 	return &types.QueryValidatorResponse{Validator: validator}, nil
 }
 
+// GetValidatorStake returns where the POL staked with a validator sits, and its Polygon nonce,
+// which the bridge needs to relay the validator's Polygon staking events in order.
+func (q queryServer) GetValidatorStake(ctx context.Context, req *types.QueryValidatorStakeRequest) (_ *types.QueryValidatorStakeResponse, err error) {
+	defer recordStakeQueryMetric(api.GetValidatorStakeMethod, time.Now(), &err)
+
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, errEmptyRequest)
+	}
+
+	stake, err := q.k.GetValidatorStake(ctx, req.Id)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &types.QueryValidatorStakeResponse{Stake: stake}, nil
+}
+
 // GetValidatorStatusRecords returns the validator status records with ID at or above from_id and
 // record time before to_time. Bor fails its block on an error from this query or from
 // GetParticipationReports, so only malformed requests are refused.

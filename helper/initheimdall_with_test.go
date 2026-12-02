@@ -66,6 +66,7 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 	// Only a local/devnet node takes the native staking height from the environment.
 	t.Setenv(NativeStakingHeightEnv, "250")
 	t.Setenv(EventsHubAddressEnv, "0x00000000000000000000000000000000000000E5")
+	t.Setenv(LegacyRootChainEnv, "true")
 	for chain, want := range map[string]int64{"local": 250, MainChain: 0, MumbaiChain: 0, AmoyChain: 0} {
 		conf = CustomAppConfig{}
 		InitHeimdallConfigWith(t.Context(), mkTestHome(t, rpcURL, chain), "")
@@ -84,6 +85,7 @@ func TestInitHeimdallConfigWithSetsIthacaHeightPerChain(t *testing.T) {
 			wantHub = "0x00000000000000000000000000000000000000E5"
 		}
 		require.Equal(t, wantHub, GetEventsHubAddress(), chain)
+		require.Equal(t, chain == "local", IsLegacyRootChain(), chain)
 	}
 }
 
@@ -146,6 +148,7 @@ func restoreInitGlobals(t *testing.T) {
 	origNativeStaking := nativeStakingHeight
 	origPolygonStaking := polygonStakingAddress
 	origEventsHub := eventsHubAddress
+	origLegacyRootChain := legacyRootChain
 	t.Cleanup(func() {
 		conf = origConf
 		Logger = origLogger
@@ -173,6 +176,7 @@ func restoreInitGlobals(t *testing.T) {
 		nativeStakingHeight = origNativeStaking
 		polygonStakingAddress = origPolygonStaking
 		eventsHubAddress = origEventsHub
+		legacyRootChain = origLegacyRootChain
 	})
 }
 

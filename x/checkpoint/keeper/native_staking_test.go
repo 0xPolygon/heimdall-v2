@@ -11,6 +11,7 @@ import (
 
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
+	checkpointKeeper "github.com/0xPolygon/heimdall-v2/x/checkpoint/keeper"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/testutil"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
 	stakeSim "github.com/0xPolygon/heimdall-v2/x/stake/testutil"
@@ -199,6 +200,10 @@ func (s *KeeperTestSuite) TestSignedCheckpointsAndAcks() {
 	req.NoError(keeper.FlushCheckpointBuffer(s.ctx))
 	req.NoError(env.sign(longer, 20))
 	req.Len(env.signedCheckpoints(), 2, "both stay signed until Ethereum accepts one")
+	res0, err := checkpointKeeper.NewQueryServer(keeper).GetSignedCheckpoints(s.ctx, &types.QuerySignedCheckpointsRequest{})
+	req.NoError(err)
+	req.Len(res0.SignedCheckpoints, 2)
+	req.Nil(res0.AcceptedStakeList)
 
 	// an ack for a checkpoint nobody signed is refused, and changes nothing
 	unsigned := testutil.GenRandCheckpoint(0, 280, 1)
@@ -226,6 +231,12 @@ func (s *KeeperTestSuite) TestSignedCheckpointsAndAcks() {
 	_, err = keeper.SignedByEthereumMajority(s.ctx, types.CheckpointSignatures{})
 	req.NoError(err)
 	req.True(listA.Equal(*env.weighedWith))
+
+	// the bridge reads what to submit the next checkpoint with
+	res, err := checkpointKeeper.NewQueryServer(keeper).GetSignedCheckpoints(s.ctx, &types.QuerySignedCheckpointsRequest{})
+	req.NoError(err)
+	req.Empty(res.SignedCheckpoints)
+	req.True(listA.Equal(*res.AcceptedStakeList))
 
 	// export and import keep the accepted list and a signed checkpoint
 	next := testutil.GenRandCheckpoint(first.EndBlock+1, 256, 2)

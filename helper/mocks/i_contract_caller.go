@@ -58,6 +58,24 @@ func (_m *IContractCaller) ApproveTokens(_a0 *big.Int, _a1 common.Address, _a2 c
 	return r0
 }
 
+// BridgePolygonRewards provides a mock function with given fields: ctx, stakeManagerAddress
+func (_m *IContractCaller) BridgePolygonRewards(ctx context.Context, stakeManagerAddress common.Address) error {
+	ret := _m.Called(ctx, stakeManagerAddress)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BridgePolygonRewards")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, common.Address) error); ok {
+		r0 = rf(ctx, stakeManagerAddress)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // CheckIfBlocksExist provides a mock function with given fields: ctx, end
 func (_m *IContractCaller) CheckIfBlocksExist(ctx context.Context, end uint64) (bool, error) {
 	ret := _m.Called(ctx, end)

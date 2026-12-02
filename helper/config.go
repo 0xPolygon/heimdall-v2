@@ -348,6 +348,14 @@ var eventsHubAddress string
 // EventsHubAddressEnv sets the EventsHub of a local/devnet node, whose address differs per devnet.
 const EventsHubAddressEnv = "HEIMDALL_EVENTS_HUB_ADDRESS"
 
+// legacyRootChain is set on a local/devnet node whose Ethereum contracts are not upgraded for
+// native staking. Its bridge then submits a checkpoint without the Polygon stake list, because
+// the old RootChain checks the signatures over everything it is given.
+var legacyRootChain bool
+
+// LegacyRootChainEnv sets legacyRootChain when it is "true".
+const LegacyRootChainEnv = "HEIMDALL_LEGACY_ROOT_CHAIN"
+
 // DefaultPolygonStakingAddress is the staking contract of a local/devnet node: the address
 // polygon-staking-prototype's deployment always gives it.
 const DefaultPolygonStakingAddress = "0x2825f62686974624Af583e23dDd7C7Fe8F1B12ff"
@@ -625,6 +633,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
 		eventsHubAddress = ""
+		legacyRootChain = false
 	case MumbaiChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -645,6 +654,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
 		eventsHubAddress = ""
+		legacyRootChain = false
 	case AmoyChain:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -665,6 +675,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		nativeStakingHeight = 0
 		polygonStakingAddress = ""
 		eventsHubAddress = ""
+		legacyRootChain = false
 	default:
 		milestoneDeletionHeight = 0
 		faultyMilestoneNumber = -1
@@ -685,6 +696,7 @@ func InitHeimdallConfigWith(ctx context.Context, homeDir string, heimdallConfigF
 		nativeStakingHeight = localNativeStakingHeight()
 		polygonStakingAddress = localAddress(PolygonStakingAddressEnv, DefaultPolygonStakingAddress)
 		eventsHubAddress = localAddress(EventsHubAddressEnv, "")
+		legacyRootChain = os.Getenv(LegacyRootChainEnv) == "true"
 	}
 }
 
@@ -1198,6 +1210,14 @@ func GetPolygonStakingAddress() string {
 
 func SetPolygonStakingAddress(address string) {
 	polygonStakingAddress = address
+}
+
+func IsLegacyRootChain() bool {
+	return legacyRootChain
+}
+
+func SetLegacyRootChain(legacy bool) {
+	legacyRootChain = legacy
 }
 
 func GetEventsHubAddress() string {

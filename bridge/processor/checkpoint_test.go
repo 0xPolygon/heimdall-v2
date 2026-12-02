@@ -1,21 +1,21 @@
 package processor
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math/big"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"cosmossdk.io/log"
+	"cosmossdk.io/math"
 	"github.com/cometbft/cometbft/crypto/secp256k1"
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
-	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
 	"github.com/cosmos/gogoproto/proto"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
@@ -406,7 +406,7 @@ func TestSendCheckpointToHeimdall_WaitsForConfirmations(t *testing.T) {
 	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
 	chainParams := chainmanagertypes.DefaultParams()
 
-	heimdall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cp := newStubbedCheckpointProcessor(t, cdc, func(w http.ResponseWriter, r *http.Request) {
 		var resp proto.Message
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/stake/proposers/"):
@@ -422,19 +422,7 @@ func TestSendCheckpointToHeimdall_WaitsForConfirmations(t *testing.T) {
 		body, err := cdc.MarshalJSON(resp)
 		require.NoError(t, err)
 		_, _ = w.Write(body)
-	}))
-	defer heimdall.Close()
-
-	prevClient := helper.Client
-	helper.Client = heimdall.Client()
-	t.Cleanup(func() { helper.Client = prevClient })
-	cfg := helper.CustomAppConfig{Config: *serverconfig.DefaultConfig(), Custom: helper.GetDefaultHeimdallConfig()}
-	cfg.Config.API.Address = heimdall.URL
-	helper.SetTestConfig(cfg)
-
-	cp := NewCheckpointProcessor(nil)
-	cp.Logger = log.NewNopLogger()
-	cp.cliCtx = client.Context{}.WithCodec(cdc)
+	})
 
 	// a header exactly at the confirmations depth has no confirmed block yet
 	header, err := (&ethTypes.Header{
@@ -444,4 +432,48 @@ func TestSendCheckpointToHeimdall_WaitsForConfirmations(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorContains(t, cp.sendCheckpointToHeimdall(string(header)), "less than confirmations required")
+}
+
+func TestCheckpointData(t *testing.T) {
+	fields := bytes.Repeat([]byte{0xaa}, 192)
+	otherFields := bytes.Repeat([]byte{0xbb}, 192)
+	signData := append(bytes.Clone(fields), bytes.Repeat([]byte{0x11}, 32)...)
+	accepted := staketypes.StakeList{Entries: []staketypes.StakeListEntry{{ValidatorId: 7, Stake: math.NewInt(5), Migrated: math.ZeroInt()}}}
+	signed := func(list *staketypes.StakeList) *checkpointtypes.QuerySignedCheckpointsResponse {
+		return &checkpointtypes.QuerySignedCheckpointsResponse{
+			SignedCheckpoints: []checkpointtypes.SignedCheckpoint{
+				{SignData: append(bytes.Clone(otherFields), make([]byte, 32)...)},
+				{SignData: signData},
+			},
+			AcceptedStakeList: list,
+		}
+	}
+
+	// before the fork nothing is kept as signed: the fields are what was signed and what is sent
+	signedData, calldata := checkpointData(fields, &checkpointtypes.QuerySignedCheckpointsResponse{}, true)
+	require.Equal(t, fields, signedData)
+	require.Equal(t, fields, calldata)
+
+	// the first checkpoint with a hash is sent with the empty list
+	signedData, calldata = checkpointData(fields, signed(nil), true)
+	require.Equal(t, signData, signedData)
+	require.Equal(t, append(bytes.Clone(signData), staketypes.StakeList{}.Encode()...), calldata)
+	require.Len(t, calldata, 224+64)
+
+	// later ones with the list of the checkpoint Ethereum accepted last
+	signedData, calldata = checkpointData(fields, signed(&accepted), true)
+	require.Equal(t, signData, signedData)
+	require.Equal(t, append(bytes.Clone(signData), accepted.Encode()...), calldata)
+	require.Len(t, calldata, 224+64+128)
+
+	// a RootChain that is not upgraded hashes everything it is given
+	signedData, calldata = checkpointData(fields, signed(&accepted), false)
+	require.Equal(t, signData, signedData)
+	require.Equal(t, signData, calldata)
+
+	// a checkpoint Heimdall holds no signed data for
+	unknown := bytes.Repeat([]byte{0xcc}, 192)
+	signedData, calldata = checkpointData(unknown, signed(&accepted), true)
+	require.Equal(t, unknown, signedData)
+	require.Equal(t, unknown, calldata)
 }

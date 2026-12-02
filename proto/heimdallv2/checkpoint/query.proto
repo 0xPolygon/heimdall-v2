@@ -9,6 +9,7 @@ import "google/api/annotations.proto";
 import "heimdallv2/checkpoint/checkpoint.proto";
 import "heimdallv2/checkpoint/checkpoint_signatures.proto";
 import "heimdallv2/checkpoint/tx.proto";
+import "heimdallv2/stake/native_staking.proto";
 import "heimdallv2/stake/validator.proto";
 
 option go_package = "github.com/0xPolygon/heimdall-v2/x/checkpoint/types";
@@ -48,6 +49,15 @@ service Query {
       returns (QueryCheckpointBufferResponse) {
     option (cosmos.query.v1.module_query_safe) = true;
     option (google.api.http).get = "/checkpoints/buffer";
+  }
+
+  // GetSignedCheckpoints queries the checkpoints signed since the native
+  // staking fork that Ethereum has not accepted yet, with the bytes that were
+  // signed, and the Polygon stake list Ethereum holds.
+  rpc GetSignedCheckpoints(QuerySignedCheckpointsRequest)
+      returns (QuerySignedCheckpointsResponse) {
+    option (cosmos.query.v1.module_query_safe) = true;
+    option (google.api.http).get = "/checkpoints/signed";
   }
 
   // GetLastNoAck queries the ID of the last checkpoint that received a no-ack.
@@ -213,4 +223,20 @@ message QueryCheckpointOverviewResponse {
   // Current validator set.
   heimdallv2.stake.ValidatorSet validator_set = 5
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
+
+// QuerySignedCheckpointsRequest is the request type for the
+// GetSignedCheckpoints query.
+message QuerySignedCheckpointsRequest {}
+
+// QuerySignedCheckpointsResponse is the response type for the
+// GetSignedCheckpoints query.
+message QuerySignedCheckpointsResponse {
+  // Checkpoints signed and not yet accepted by Ethereum.
+  repeated SignedCheckpoint signed_checkpoints = 1
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // The Polygon stake list of the last checkpoint Ethereum accepted, which is
+  // submitted with the next one. Unset until Ethereum accepts a checkpoint
+  // that carries a list.
+  heimdallv2.stake.StakeList accepted_stake_list = 2;
 }

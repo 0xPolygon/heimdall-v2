@@ -22,6 +22,7 @@ const (
 	Query_GetCurrentValidatorSet_FullMethodName      = "/heimdallv2.stake.Query/GetCurrentValidatorSet"
 	Query_GetSignerByAddress_FullMethodName          = "/heimdallv2.stake.Query/GetSignerByAddress"
 	Query_GetValidatorById_FullMethodName            = "/heimdallv2.stake.Query/GetValidatorById"
+	Query_GetValidatorStake_FullMethodName           = "/heimdallv2.stake.Query/GetValidatorStake"
 	Query_GetValidatorStatusRecords_FullMethodName   = "/heimdallv2.stake.Query/GetValidatorStatusRecords"
 	Query_GetParticipationReports_FullMethodName     = "/heimdallv2.stake.Query/GetParticipationReports"
 	Query_GetValidatorStatusByAddress_FullMethodName = "/heimdallv2.stake.Query/GetValidatorStatusByAddress"
@@ -41,6 +42,9 @@ type QueryClient interface {
 	GetSignerByAddress(ctx context.Context, in *QuerySignerRequest, opts ...grpc.CallOption) (*QuerySignerResponse, error)
 	// GetValidatorById queries validator information by validator ID.
 	GetValidatorById(ctx context.Context, in *QueryValidatorRequest, opts ...grpc.CallOption) (*QueryValidatorResponse, error)
+	// GetValidatorStake queries where the POL staked with a validator sits, and
+	// its Polygon nonce.
+	GetValidatorStake(ctx context.Context, in *QueryValidatorStakeRequest, opts ...grpc.CallOption) (*QueryValidatorStakeResponse, error)
 	// GetValidatorStatusRecords queries validator status records up to a cutoff
 	// time, for Bor to deliver to the Polygon staking contract. It is declared
 	// before GetValidatorStatusByAddress so that its literal path is matched
@@ -90,6 +94,15 @@ func (c *queryClient) GetSignerByAddress(ctx context.Context, in *QuerySignerReq
 func (c *queryClient) GetValidatorById(ctx context.Context, in *QueryValidatorRequest, opts ...grpc.CallOption) (*QueryValidatorResponse, error) {
 	out := new(QueryValidatorResponse)
 	err := c.cc.Invoke(ctx, Query_GetValidatorById_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) GetValidatorStake(ctx context.Context, in *QueryValidatorStakeRequest, opts ...grpc.CallOption) (*QueryValidatorStakeResponse, error) {
+	out := new(QueryValidatorStakeResponse)
+	err := c.cc.Invoke(ctx, Query_GetValidatorStake_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +182,9 @@ type QueryServer interface {
 	GetSignerByAddress(context.Context, *QuerySignerRequest) (*QuerySignerResponse, error)
 	// GetValidatorById queries validator information by validator ID.
 	GetValidatorById(context.Context, *QueryValidatorRequest) (*QueryValidatorResponse, error)
+	// GetValidatorStake queries where the POL staked with a validator sits, and
+	// its Polygon nonce.
+	GetValidatorStake(context.Context, *QueryValidatorStakeRequest) (*QueryValidatorStakeResponse, error)
 	// GetValidatorStatusRecords queries validator status records up to a cutoff
 	// time, for Bor to deliver to the Polygon staking contract. It is declared
 	// before GetValidatorStatusByAddress so that its literal path is matched
@@ -202,6 +218,9 @@ func (UnimplementedQueryServer) GetSignerByAddress(context.Context, *QuerySigner
 }
 func (UnimplementedQueryServer) GetValidatorById(context.Context, *QueryValidatorRequest) (*QueryValidatorResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetValidatorById not implemented")
+}
+func (UnimplementedQueryServer) GetValidatorStake(context.Context, *QueryValidatorStakeRequest) (*QueryValidatorStakeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetValidatorStake not implemented")
 }
 func (UnimplementedQueryServer) GetValidatorStatusRecords(context.Context, *QueryRecordListWithTimeRequest) (*QueryValidatorStatusRecordsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetValidatorStatusRecords not implemented")
@@ -287,6 +306,24 @@ func _Query_GetValidatorById_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).GetValidatorById(ctx, req.(*QueryValidatorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_GetValidatorStake_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryValidatorStakeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GetValidatorStake(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_GetValidatorStake_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GetValidatorStake(ctx, req.(*QueryValidatorStakeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -435,6 +472,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetValidatorById",
 			Handler:    _Query_GetValidatorById_Handler,
+		},
+		{
+			MethodName: "GetValidatorStake",
+			Handler:    _Query_GetValidatorStake_Handler,
 		},
 		{
 			MethodName: "GetValidatorStatusRecords",

@@ -7,6 +7,7 @@ import "cosmos/query/v1/query.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "heimdallv2/stake/native_staking.proto";
 import "heimdallv2/stake/records.proto";
 import "heimdallv2/stake/validator.proto";
 
@@ -29,6 +30,13 @@ service Query {
   rpc GetValidatorById(QueryValidatorRequest) returns (QueryValidatorResponse) {
     option (cosmos.query.v1.module_query_safe) = true;
     option (google.api.http).get = "/stake/validator/{id}";
+  }
+  // GetValidatorStake queries where the POL staked with a validator sits, and
+  // its Polygon nonce.
+  rpc GetValidatorStake(QueryValidatorStakeRequest)
+      returns (QueryValidatorStakeResponse) {
+    option (cosmos.query.v1.module_query_safe) = true;
+    option (google.api.http).get = "/stake/validator-stake/{id}";
   }
   // GetValidatorStatusRecords queries validator status records up to a cutoff
   // time, for Bor to deliver to the Polygon staking contract. It is declared
@@ -207,5 +215,21 @@ message QueryValidatorStatusRecordsResponse {
 message QueryParticipationReportsResponse {
   // Participation reports in ID order.
   repeated ParticipationReport participation_reports = 1
+      [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+}
+
+// QueryValidatorStakeRequest is the request type for the GetValidatorStake
+// query.
+message QueryValidatorStakeRequest {
+  // Validator ID.
+  uint64 id = 1 [ (amino.dont_omitempty) = true ];
+}
+
+// QueryValidatorStakeResponse is the response type for the GetValidatorStake
+// query.
+message QueryValidatorStakeResponse {
+  // The validator's stake record. A validator with no Polygon event and no
+  // migration has one derived from its voting power.
+  ValidatorStake stake = 1
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
 }

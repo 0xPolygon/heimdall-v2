@@ -14,6 +14,8 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
@@ -82,6 +84,10 @@ func TestValidatorStakeUnreadableValidator(t *testing.T) {
 	failReads = true
 	_, err = keeper.GetValidatorStake(ctx, 1)
 	require.ErrorContains(t, err, "store read failed")
+
+	res, err := stakeKeeper.NewQueryServer(&keeper).GetValidatorStake(ctx, &types.QueryValidatorStakeRequest{Id: 1})
+	require.Equal(t, codes.Internal, status.Code(err))
+	require.Nil(t, res)
 }
 
 func TestValidatorStakeUnwritableRecord(t *testing.T) {

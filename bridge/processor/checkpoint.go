@@ -56,6 +56,7 @@ const (
 	errMsgCpQueryingCheckpointTxProof        = "CheckpointProcessor: error querying checkpoint tx proof"
 	errMsgCpDecodingCheckpointTx             = "CheckpointProcessor: error while decoding checkpoint tx"
 	errMsgCpInvalidSideTxMsg                 = "CheckpointProcessor: invalid side-tx msg for checkpoint"
+	errMsgCpFetchingSignedCheckpoints        = "CheckpointProcessor: error fetching signed checkpoints"
 	errMsgCpFetchingCheckpointSignatures     = "CheckpointProcessor: error fetching checkpoint signatures"
 	errMsgCpParsingCheckpointSignatures      = "CheckpointProcessor: error parsing checkpoint signatures"
 	errMsgCpCreatingRootChainInstance        = "CheckpointProcessor: error while creating rootChain instance"
@@ -373,6 +374,8 @@ func (cp *CheckpointProcessor) sendCheckpointAckToHeimdall(ctx context.Context, 
 			"logIndex", uint64(log.Index),
 		)
 
+		cp.bridgePolygonRewards(ctx, cp.contractCaller, checkpointContext.ChainmanagerParams.ChainParams.StakingManagerAddress, event.Proposer)
+
 		acked, err := checkpointAcked(cp.cliCtx.Codec, event.End.Uint64())
 		if err != nil {
 			return err
@@ -612,8 +615,12 @@ func (cp *CheckpointProcessor) createAndSendCheckpointToRootChain(checkpointCont
 		return err
 	}
 
-	// side-tx data
-	sideTxData := sideMsg.GetSideSignBytes()
+	// side-tx data: what validators signed, and what Ethereum is given
+	signedData, calldata, err := cp.checkpointSubmission(sideMsg.GetSideSignBytes())
+	if err != nil {
+		cp.Logger.Error(errMsgCpFetchingSignedCheckpoints, "error", err)
+		return err
+	}
 
 	signatures, err := cp.getCheckpointSignatures(common.Bytes2Hex(txHash))
 	if err != nil {
@@ -621,7 +628,7 @@ func (cp *CheckpointProcessor) createAndSendCheckpointToRootChain(checkpointCont
 		return err
 	}
 
-	sigs, err := cp.parseCheckpointSignatures(signatures, sideTxData)
+	sigs, err := cp.parseCheckpointSignatures(signatures, signedData)
 	if err != nil {
 		cp.Logger.Error(errMsgCpParsingCheckpointSignatures, "error", err)
 		return err
@@ -635,7 +642,7 @@ func (cp *CheckpointProcessor) createAndSendCheckpointToRootChain(checkpointCont
 		return err
 	}
 
-	if err := cp.contractCaller.SendCheckpoint(sideTxData, sigs, common.HexToAddress(rootChainAddress), rootChainInstance); err != nil {
+	if err := cp.contractCaller.SendCheckpoint(calldata, sigs, common.HexToAddress(rootChainAddress), rootChainInstance); err != nil {
 		cp.Logger.Info(errMsgCpSubmittingCheckpointToRootChain, "error", err)
 		return err
 	}

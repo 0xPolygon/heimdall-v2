@@ -459,3 +459,13 @@ func TestLocalAddress(t *testing.T) {
 	require.Equal(t, custom, GetPolygonStakingAddress())
 	require.Equal(t, DefaultPolygonStakingAddress, GetEventsHubAddress())
 }
+
+func TestLegacyRootChain(t *testing.T) {
+	original := IsLegacyRootChain()
+	t.Cleanup(func() { SetLegacyRootChain(original) })
+
+	SetLegacyRootChain(true)
+	require.True(t, IsLegacyRootChain())
+	SetLegacyRootChain(false)
+	require.False(t, IsLegacyRootChain())
+}
