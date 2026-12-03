@@ -101,7 +101,7 @@ func TestDeleteUnusedQueueOnAClosedConnection(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 
-	n, err := deleteUnusedQueue(conn, cnf.DefaultQueue, true)
+	n, err := deleteUnusedQueue(conn, cnf.DefaultQueue, true, nil)
 	require.ErrorContains(t, err, "open channel")
 	require.Zero(t, n)
 }
@@ -110,7 +110,7 @@ func TestDropLegacyQueueFailsToDial(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	n, err := dropLegacyQueue(ctx, "amqp://guest:guest@127.0.0.1:1/", legacyQueue)
+	n, err := dropLegacyQueue(ctx, "amqp://guest:guest@127.0.0.1:1/", legacyQueue, nil)
 	require.Error(t, err)
 	require.Zero(t, n)
 }
@@ -144,7 +144,7 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 		t.Run("removes an unused "+queueType+" queue and its backlog", func(t *testing.T) {
 			name := declare(t, queueType, 3)
 
-			n, err := dropLegacyQueue(t.Context(), f.broker.url, name)
+			n, err := dropLegacyQueue(t.Context(), f.broker.url, name, nil)
 			require.NoError(t, err)
 			require.Equal(t, 3, n)
 
@@ -160,7 +160,7 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 			_, err = ch.Consume(name, "legacy-reader", false, false, false, false, nil)
 			require.NoError(t, err)
 
-			_, err = dropLegacyQueue(t.Context(), f.broker.url, name)
+			_, err = dropLegacyQueue(t.Context(), f.broker.url, name, nil)
 			require.ErrorIs(t, err, errLegacyInUse)
 
 			// the unacked deliveries go back to the queue once the consumer leaves
@@ -176,16 +176,15 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 		name := declare(t, "classic", 4)
 
 		var late *amqp.Channel
-		beforeLegacyDelete = func() {
+		attach := func() {
 			ch, err := f.conn.Channel()
 			require.NoError(t, err)
 			_, err = ch.Consume(name, "late-reader", false, false, false, false, nil)
 			require.NoError(t, err)
 			late = ch
 		}
-		t.Cleanup(func() { beforeLegacyDelete = func() {} })
 
-		_, err := dropLegacyQueue(t.Context(), f.broker.url, name)
+		_, err := dropLegacyQueue(t.Context(), f.broker.url, name, attach)
 		require.ErrorIs(t, err, errLegacyInUse)
 
 		require.NotNil(t, late)
@@ -202,16 +201,13 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 		conn, err := amqp.Dial(f.broker.url)
 		require.NoError(t, err)
 
-		beforeLegacyDelete = func() { _ = conn.Close() }
-		t.Cleanup(func() { beforeLegacyDelete = func() {} })
-
-		n, err := deleteUnusedQueue(conn, name, true)
+		n, err := deleteUnusedQueue(conn, name, true, func() { _ = conn.Close() })
 		require.ErrorContains(t, err, "delete queue")
 		require.Zero(t, n)
 	})
 
 	t.Run("does nothing when the queue is absent", func(t *testing.T) {
-		n, err := dropLegacyQueue(t.Context(), f.broker.url, f.broker.queue+".absent")
+		n, err := dropLegacyQueue(t.Context(), f.broker.url, f.broker.queue+".absent", nil)
 		require.NoError(t, err)
 		require.Zero(t, n)
 	})
@@ -222,7 +218,7 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 		_, err := f.admin.QueueDeclare(name, false, true, true, false, nil)
 		require.NoError(t, err)
 
-		_, err = dropLegacyQueue(t.Context(), f.broker.url, name)
+		_, err = dropLegacyQueue(t.Context(), f.broker.url, name, nil)
 		require.ErrorContains(t, err, "inspect queue")
 	})
 
@@ -230,7 +226,7 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		_, err := dropLegacyQueue(ctx, f.broker.url, f.broker.queue+".absent")
+		_, err := dropLegacyQueue(ctx, f.broker.url, f.broker.queue+".absent", nil)
 		require.Error(t, err)
 	})
 }

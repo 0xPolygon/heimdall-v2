@@ -34,7 +34,7 @@ func removeLegacyQueue(url, name string, logger log.Logger) {
 		ctx, cancel := context.WithTimeout(context.Background(), legacyDropTimeout)
 		defer cancel()
 
-		n, err := dropLegacyQueue(ctx, url, name)
+		n, err := dropLegacyQueue(ctx, url, name, nil)
 		reportLegacyDrop(logger, name, n, err)
 	}()
 }
@@ -46,16 +46,20 @@ func removeLegacyQueue(url, name string, logger log.Logger) {
 // that attaches after the check keeps the queue. Quorum queues refuse if-unused
 // with a connection-level error; for them it redials and deletes on the
 // consumer check alone.
-func dropLegacyQueue(ctx context.Context, url, name string) (int, error) {
-	n, err := dropQueueOnce(ctx, url, name, true)
+//
+// beforeDelete, if set, runs between the consumer check and the delete: tests
+// attach a consumer in that window. It is a parameter rather than a package
+// hook so parallel tests can't race on it.
+func dropLegacyQueue(ctx context.Context, url, name string, beforeDelete func()) (int, error) {
+	n, err := dropQueueOnce(ctx, url, name, true, beforeDelete)
 	if errors.Is(err, errIfUnusedRefused) {
-		return dropQueueOnce(ctx, url, name, false)
+		return dropQueueOnce(ctx, url, name, false, beforeDelete)
 	}
 
 	return n, err
 }
 
-func dropQueueOnce(ctx context.Context, url, name string, ifUnused bool) (int, error) {
+func dropQueueOnce(ctx context.Context, url, name string, ifUnused bool, beforeDelete func()) (int, error) {
 	l, err := dial(ctx, url)
 	if err != nil {
 		return 0, err
@@ -65,14 +69,10 @@ func dropQueueOnce(ctx context.Context, url, name string, ifUnused bool) (int, e
 	stop := l.abortOn(ctx)
 	defer stop()
 
-	return deleteUnusedQueue(l.conn, name, ifUnused)
+	return deleteUnusedQueue(l.conn, name, ifUnused, beforeDelete)
 }
 
-// beforeLegacyDelete runs between the consumer check and the delete. Tests
-// attach a consumer in that window.
-var beforeLegacyDelete = func() {}
-
-func deleteUnusedQueue(conn *amqp.Connection, name string, ifUnused bool) (int, error) {
+func deleteUnusedQueue(conn *amqp.Connection, name string, ifUnused bool, beforeDelete func()) (int, error) {
 	ch, err := conn.Channel()
 	if err != nil {
 		return 0, fmt.Errorf("open channel: %w", err)
@@ -90,7 +90,9 @@ func deleteUnusedQueue(conn *amqp.Connection, name string, ifUnused bool) (int, 
 		return 0, errLegacyInUse
 	}
 
-	beforeLegacyDelete()
+	if beforeDelete != nil {
+		beforeDelete()
+	}
 
 	const ifEmpty = false
 
