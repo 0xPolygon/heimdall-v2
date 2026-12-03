@@ -92,9 +92,14 @@ var (
 // useScaledBudget runs the test on the scaled ExtendVote budget and receipt prefetch timeout.
 func useScaledBudget(t *testing.T) {
 	t.Helper()
+	useBudgetDividedBy(t, timeScale)
+}
+
+func useBudgetDividedBy(t *testing.T, div time.Duration) {
+	t.Helper()
 	origBudget, origPrefetch := extendVoteBudget, prefetchReceiptsTimeout
 	t.Cleanup(func() { extendVoteBudget, prefetchReceiptsTimeout = origBudget, origPrefetch })
-	extendVoteBudget, prefetchReceiptsTimeout = scaled(productionExtendVoteBudget), scaled(productionPrefetchTimeout)
+	extendVoteBudget, prefetchReceiptsTimeout = productionExtendVoteBudget/div, productionPrefetchTimeout/div
 }
 
 // The scaled tests keep the production ratio between the ExtendVote budget and the receipt prefetch.
@@ -423,17 +428,22 @@ func TestMilestoneFirst_SlowBorKeepsSideTxVotes(t *testing.T) {
 // than all of it) must still produce a proposition, as before this change.
 func TestMilestoneFirst_SlowBorNoSideTxsKeepsProposition(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoadedHeight(t, 0, 0, scaled(2*time.Millisecond), slowBorDelay, purley)
+		r := runLoaded(t, loadOpts{rtt: 2 * time.Millisecond, borDelay: slowBorDelay, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withProp, "purley=%v: no side txs, so the proposition keeps the whole budget", purley)
 		// Txs without a side handler (here a fee withdrawal) get no vote, so they reserve no time.
-		r = runLoadedHeight(t, 0, 2, scaled(2*time.Millisecond), slowBorDelay, purley)
+		r = runLoaded(t, loadOpts{plainTxs: 2, rtt: 2 * time.Millisecond, borDelay: slowBorDelay, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withProp, "purley=%v: only plain txs, so the proposition keeps the whole budget", purley)
 	}
 }
 
-// slowBorDelay makes one proposition's Bor round trips take more than half of the (scaled 800 ms)
-// ExtendVote budget but well under all of it.
-const slowBorDelay = 250 * time.Millisecond / timeScale
+// slowBorDelay makes one proposition's Bor round trips take more than half of the ExtendVote
+// budget but well under all of it. Setup and signing don't scale with the budget, and on a loaded
+// runner they used up the 100 ms window between half and all of a timeScale budget, so this test
+// divides the budget by less.
+const (
+	slowBorBudgetDiv = 2
+	slowBorDelay     = 250 * time.Millisecond / slowBorBudgetDiv
+)
 
 // TestMilestoneFirst_SlowBorAndSlowPrefetchKeepSideTxVotes: after a slow Bor used its half of the
 // budget, a slow batch prefetch must not use the rest. Single receipt lookups are fast, so every
@@ -460,6 +470,8 @@ type loadOpts struct {
 	nTx, plainTxs        int
 	rtt, borDelay, batch time.Duration
 	purley               bool
+	// budgetDiv divides the ExtendVote budget and prefetch timeout instead of timeScale.
+	budgetDiv time.Duration
 }
 
 func runLoadedHeight(t *testing.T, nTx, plainTxs int, rtt, borDelay time.Duration, purley bool) loadResult {
@@ -471,7 +483,10 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 	t.Helper()
 	nTx, plainTxs, rtt, borDelay, purley := o.nTx, o.plainTxs, o.rtt, o.borDelay, o.purley
 	const M = uint64(100)
-	useScaledBudget(t)
+	if o.budgetDiv == 0 {
+		o.budgetDiv = timeScale
+	}
+	useBudgetDividedBy(t, o.budgetDiv)
 	submitter, app, ctx, valKeys := SetupAppWithABCICtxAndValidators(t, 10)
 	// Activate Purley (and the live forks) only for the tested height, after app setup.
 	compact := int64(0)
