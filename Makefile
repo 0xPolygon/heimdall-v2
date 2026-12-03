@@ -56,10 +56,16 @@ build-arm: clean
 test:
 	go test ./...
 
+# Optional file listing the packages test-coverage runs, as printed by
+# scripts/ci/affectedpkgs: one package per line, or "all". Unreadable or "all"
+# means every package.
+TEST_PKGS ?=
+TEST_TARGETS = $(if $(TEST_PKGS),$$(grep -vx all $(TEST_PKGS) || echo ./...),./...)
+
 .PHONY: test-coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	@go test ./... \
+	@go test $(TEST_TARGETS) \
 		-coverprofile=coverage.tmp \
 		-coverpkg=$(COVERAGE_PKGS) \
 		2>&1 | grep -v "coverage:.*of statements in"

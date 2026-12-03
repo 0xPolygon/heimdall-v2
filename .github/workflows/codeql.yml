@@ -3,8 +3,9 @@ name: 'CodeQL'
 on:
   push:
     branches: ['main', 'develop']
+  # Pushes to develop and the nightly run cover develop.
   pull_request:
-    branches: ['main', 'develop']
+    branches: ['main']
   schedule:
     - cron: '0 0 * * *'
 
