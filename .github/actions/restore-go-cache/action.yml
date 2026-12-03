@@ -1,7 +1,7 @@
 name: Restore Go caches
 description: >
   Restore the Go module cache and the build, test and lint caches that the
-  ci.yml `cache` job saves on every push to develop. Restore only: jobs that
+  go-cache.yml workflow saves on every push to develop. Restore only: jobs that
   use this never save, so pull requests don't fill the repository's cache
   budget and evict the develop entries.
 

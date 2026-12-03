@@ -47,7 +47,7 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # Restore only: develop's ci.yml `cache` job owns the entries.
+      # Restore only: go-cache.yml, on develop pushes, owns the entries.
       - uses: ./.github/actions/restore-go-cache
         with:
           go-version: ${{ steps.go.outputs.go-version }}
