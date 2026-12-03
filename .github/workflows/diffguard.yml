@@ -42,16 +42,15 @@ jobs:
         run: git fetch --no-tags origin "refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
 
-      - uses: actions/cache@v6
+      # Restore only: develop's ci.yml `cache` job owns the entries.
+      - uses: ./.github/actions/restore-go-cache
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-diffguard-${{ hashFiles('**/go.sum') }}
-          restore-keys: ${{ runner.os }}-diffguard-
+          go-version: ${{ steps.go.outputs.go-version }}
 
       - name: Install diffguard
         run: go install github.com/0xPolygon/diffguard/cmd/diffguard@835413b44e3820700cea0d5e391d1948b458f2e6
