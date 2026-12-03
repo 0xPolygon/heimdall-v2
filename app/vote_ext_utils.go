@@ -1221,6 +1221,14 @@ func getPenultimateBlockValidatorSet(ctx sdk.Context, stakeKeeper stakeKeeper.Ke
 	return &validatorSet, nil
 }
 
+type committedSignaturePubKey struct {
+	cmtCrypto.PubKey
+}
+
+func (key committedSignaturePubKey) VerifySignature(msg, sig []byte) bool {
+	return cometTypes.VerifySignatureCached(key.PubKey, msg, sig)
+}
+
 // getValidatorPublicKey returns the public key of the validator given
 func getValidatorPublicKey(validator *stakeTypes.Validator) (cmtCrypto.PubKey, error) {
 	cmtPubKeyProto, err := validator.CmtConsPublicKey()
@@ -1233,7 +1241,7 @@ func getValidatorPublicKey(validator *stakeTypes.Validator) (cmtCrypto.PubKey, e
 		return nil, fmt.Errorf("failed to convert validator %s public key: %w", validator.Signer, err)
 	}
 
-	return cmtPubKey, nil
+	return committedSignaturePubKey{PubKey: cmtPubKey}, nil
 }
 
 // findCheckpointTx finds the checkpoint tx from the given txs that generated the given extension

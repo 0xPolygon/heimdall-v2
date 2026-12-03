@@ -96,6 +96,8 @@ github.com/0xPolygon/bor v1.14.14-0.20260508112740-10c49a44e3ea h1:7RHCSvRlYuZ8O
 github.com/0xPolygon/bor v1.14.14-0.20260508112740-10c49a44e3ea/go.mod h1:E42BCyNAh47K2pfidzdRa7DKfDEe0TR0RZ7SQeke6p8=
 github.com/0xPolygon/cometbft v0.3.15-polygon h1:7b5Z2gRbAh23Y+8GW7fCKNAzR4f+FHtIWxdWJ4/0KpE=
 github.com/0xPolygon/cometbft v0.3.15-polygon/go.mod h1:Uqby0thKg1zCPQ/cwPhRpNRJdwxvo7ncRDLy0NVllKQ=
+github.com/0xPolygon/cometbft v0.3.15-polygon.0.20261203175544-c013aeaf16ea h1:+A9Nv36Yh0mxj6JBdxB7Hpjh6NhvQSbTfTmkBnow2no=
+github.com/0xPolygon/cometbft v0.3.15-polygon.0.20261203175544-c013aeaf16ea/go.mod h1:Uqby0thKg1zCPQ/cwPhRpNRJdwxvo7ncRDLy0NVllKQ=
 github.com/0xPolygon/cometbft-db v0.14.1-polygon h1:sMlEPISgW0Wm9bC3bnLVPiPnyZ9EOuWJxoAV8ujrN3o=
 github.com/0xPolygon/cometbft-db v0.14.1-polygon/go.mod h1:KHP1YghilyGV/xjD5DP3+2hyigWx0WTp9X+0Gnx0RxQ=
 github.com/0xPolygon/cosmos-sdk v0.2.19-polygon h1:sm/cjjX+0rf7Cl2JSL+nFPUl1KQELb4BHaafyoxChxQ=
