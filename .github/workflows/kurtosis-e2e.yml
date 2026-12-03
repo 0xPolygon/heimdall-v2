@@ -7,21 +7,52 @@ on:
     branches:
       - 'main'
       - 'develop'
+  # Part of the full suite. Pull requests to develop still trigger this
+  # workflow, but the image builds skip, so every leg reports as skipped; the
+  # nightly run covers develop.
   pull_request:
-    branches:
-      - 'main'
-      - 'develop'
     types: [opened, synchronize, reopened]
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      bor_ref:
+        description: bor ref to test against, e.g. the matching release candidate branch
+        default: develop
 
 concurrency:
-  group: kurtosis-e2e-${{ github.event.pull_request.number || github.ref }}
+  # Pushes, nightly and manual runs on the same ref don't cancel each other.
+  group: kurtosis-e2e-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, github.event_name, inputs.bor_ref) }}
   cancel-in-progress: true
 
 env:
   POLYCLI_VERSION: v0.1.103
 
 jobs:
+  # Fast gate or full suite, from the pull request's live base (see
+  # .github/scripts/ci-scope.sh).
+  scope:
+    name: scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.CI_SCOPE }}
+      merge: ${{ steps.scope.outputs.MERGE_SHA }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
+
   build-bor:
+    needs: scope
+    # Not 'fast': a scope job that fails outright runs the full suite rather
+    # than skip it, since a skipped check counts as passed.
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'fast' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -31,7 +62,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: 0xPolygon/bor
-          ref: develop
+          ref: ${{ inputs.bor_ref || 'develop' }}
           persist-credentials: false
 
       - name: Build bor docker image
@@ -48,6 +79,10 @@ jobs:
           retention-days: 1
 
   build-heimdall-v2:
+    needs: scope
+    # Not 'fast': a scope job that fails outright runs the full suite rather
+    # than skip it, since a skipped check counts as passed.
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'fast' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -56,6 +91,7 @@ jobs:
       - name: Checkout heimdall-v2
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
           persist-credentials: false
 
       - name: Build heimdall-v2 docker image
@@ -77,6 +113,8 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+    # Explicit, so a failed scope job (both builds then run) doesn't skip the legs.
+    if: ${{ !cancelled() && needs.build-bor.result == 'success' && needs.build-heimdall-v2.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.
@@ -242,6 +280,8 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+    # Explicit, so a failed scope job (both builds then run) doesn't skip the legs.
+    if: ${{ !cancelled() && needs.build-bor.result == 'success' && needs.build-heimdall-v2.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.

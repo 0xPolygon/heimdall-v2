@@ -8,14 +8,47 @@ on:
   pull_request:
     branches:
       - '**'
-    types: [opened, synchronize]
+    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: '0 2 * * *' # nightly full suite on develop
+  workflow_dispatch:
 
+# Pull requests to develop get the fast gate: lint, a compile of
+# every package and test file, and tests for the packages the change affects
+# (scripts/ci/affectedpkgs). Pushes, the nightly run, manual runs and pull
+# requests to any other branch run the full suite: every test, make build and coverage.
 jobs:
+  # Fast gate or full suite, from the pull request's live base (see
+  # .github/scripts/ci-scope.sh).
+  scope:
+    name: scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.CI_SCOPE }}
+      merge: ${{ steps.scope.outputs.MERGE_SHA }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
+
   build:
     name: build
+    # The scope job's decision, so the build, the tests and the coverage flag agree.
+    if: ${{ !cancelled() }}
+    needs: scope
+    env:
+      CI_SCOPE: ${{ needs.scope.outputs.scope || 'full' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
 
       - name: Install Go
         id: go
@@ -28,15 +61,29 @@ jobs:
         with:
           go-version: ${{ steps.go.outputs.go-version }}
 
+      # Every run: compile all non-test code, and type-check every test file
+      # without linking. unreachable (generated .pulsar.go files) and
+      # unusedresult are off because develop already has findings for them.
+      - name: Compile
+        run: |
+          go build ./...
+          go vet -unreachable=false -unusedresult=false ./...
+
+      # Full suite only: the release binary with its version ldflags.
       - name: 'Build binaries'
+        if: env.CI_SCOPE == 'full'
         run: make build
 
   lint:
     name: lint
+    # Runs even if scope failed; scope only supplies the commit to check out.
+    if: ${{ !cancelled() }}
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
           fetch-depth: 0
 
       - name: Install Go
@@ -58,7 +105,8 @@ jobs:
 
   test:
     name: test
-    if: (github.event.action != 'closed' || github.event.pull_request.merged == true)
+    if: ${{ !cancelled() && (github.event.action != 'closed' || github.event.pull_request.merged == true) }}
+    needs: scope
     runs-on: ubuntu-latest
     services:
       # bridge/queue's broker tests run against a real RabbitMQ
@@ -73,8 +121,14 @@ jobs:
           --health-retries 20
     env:
       BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+      # The scope job's decision, so the tests and the coverage flag agree.
+      CI_SCOPE: ${{ needs.scope.outputs.scope || 'full' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
+          # A pull request checks out its merge commit; the first parent is the base.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Install Go
         id: go
@@ -96,8 +150,16 @@ jobs:
           BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
         run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"
 
+      # The full suite on develop pushes and nightly catches anything this
+      # selection misses within a day.
+      - name: Select affected packages
+        if: env.CI_SCOPE == 'fast'
+        run: |
+          go run ./scripts/ci/affectedpkgs -base HEAD^1 > "$RUNNER_TEMP/affected-pkgs.txt"
+          echo "TEST_PKGS=$RUNNER_TEMP/affected-pkgs.txt" >> "$GITHUB_ENV"
+
       - name: 'Run tests with coverage'
-        run: make test-coverage
+        run: make test-coverage ${TEST_PKGS:+TEST_PKGS=$TEST_PKGS}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -105,17 +167,35 @@ jobs:
           path: coverage.out
 
   codecov:
-    if: (github.event.action != 'closed' || github.event.pull_request.merged == true)
+    # Develop pull requests upload the affected packages' coverage under the
+    # affected flag, so Codecov still posts patch coverage on them; only the
+    # full flag counts toward project coverage (codecov.yml). Only the test
+    # job's result counts: a failed scope job falls back to the full suite, so
+    # it must not drop the upload.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
-    needs: test
+    needs: [scope, test]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
       - name: Download artifacts
         uses: actions/download-artifact@v8
+      # A develop pull request whose selected packages all fall outside
+      # COVERAGE_PKGS (peerpolicy/, metrics/, contracts/, say) gets a profile with
+      # only its mode line, which gives Codecov nothing to report.
+      - name: Check for coverage
+        id: coverage
+        run: |
+          if find . -name coverage.out -exec grep -qv '^mode:' {} \; -print | grep -q .; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload coverage to Codecov
+        if: steps.coverage.outputs.found == 'true'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN || '' }}
+          flags: ${{ needs.scope.outputs.scope == 'fast' && 'affected' || 'full' }}
           fail_ci_if_error: true
           verbose: true
