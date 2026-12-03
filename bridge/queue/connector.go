@@ -69,10 +69,11 @@ func observeTaskDelivery(signature *tasks.Signature) {
 
 // NewQueueConnector connects to RabbitMQ and declares the task queue.
 func NewQueueConnector(dialer string) (*Connector, error) {
-	return newConnector(newConfig(dialer))
+	return newConnector(newConfig(dialer), legacyQueue)
 }
 
-func newConnector(cnf *config.Config) (*Connector, error) {
+// newConnector also removes the queue named legacy, in the background.
+func newConnector(cnf *config.Config, legacy string) (*Connector, error) {
 	if _, err := amqp.ParseURI(cnf.Broker); err != nil {
 		// the parse error can embed the url, credentials included
 		return nil, errors.New("unsupported amqp url")
@@ -88,6 +89,8 @@ func newConnector(cnf *config.Config) (*Connector, error) {
 	if err := broker.connect(ctx); err != nil {
 		return nil, err
 	}
+
+	removeLegacyQueue(cnf.Broker, legacy, qlogger)
 
 	// The bridge never reads task results, so they go to the null backend.
 	server := machinery.NewServerWithBrokerBackendLock(cnf, broker, nullbackend.New(), eagerlock.New())
