@@ -212,7 +212,7 @@ func ValidateVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abci
 			return fmt.Errorf("failed to encode CanonicalVoteExtension: %w", err)
 		}
 
-		if !cometTypes.VerifySignatureCached(cmtPubKey, extSignBytes, vote.ExtensionSignature) {
+		if !cmtPubKey.VerifySignature(extSignBytes, vote.ExtensionSignature) {
 			return fmt.Errorf("failed to verify validator %X vote extension signature", valAddrStr)
 		}
 
@@ -524,7 +524,7 @@ func filterVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abciTy
 			return nil, fmt.Errorf("failed to encode CanonicalVoteExtension: %w", err)
 		}
 
-		if !cometTypes.VerifySignatureCached(cmtPubKey, extSignBytes, vote.ExtensionSignature) {
+		if !cmtPubKey.VerifySignature(extSignBytes, vote.ExtensionSignature) {
 			if applyVEsFilteringFixes {
 				logger.Warn("Failed to verify ExtensionSignature, emitting placeholder",
 					"validator", valAddrStr)
@@ -537,7 +537,7 @@ func filterVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abciTy
 		// Verify NonRpExtensionSignature to prevent a pass for filterVoteExtensions
 		// with a valid ExtensionSignature but an invalid NonRpExtensionSignature.
 		if applyVEsFilteringFixes {
-			if !cometTypes.VerifySignatureCached(cmtPubKey, vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
+			if !cmtPubKey.VerifySignature(vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
 				logger.Warn("Failed to verify NonRpExtensionSignature, emitting placeholder",
 					"validator", valAddrStr)
 				validVoteExtensions = append(validVoteExtensions, toFilteredPlaceholder(vote))
@@ -1032,7 +1032,7 @@ func checkNonRpVoteExtensionsSignatures(ctx sdk.Context, extVoteInfo []abciTypes
 			return err
 		}
 
-		if !cometTypes.VerifySignatureCached(cmtPubKey, vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
+		if !cmtPubKey.VerifySignature(vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
 			return fmt.Errorf("failed to verify validator %X vote extension signature", valAddr)
 		}
 	}
@@ -1221,6 +1221,14 @@ func getPenultimateBlockValidatorSet(ctx sdk.Context, stakeKeeper stakeKeeper.Ke
 	return &validatorSet, nil
 }
 
+type committedSignaturePubKey struct {
+	cmtCrypto.PubKey
+}
+
+func (key committedSignaturePubKey) VerifySignature(msg, sig []byte) bool {
+	return cometTypes.VerifySignatureCached(key.PubKey, msg, sig)
+}
+
 // getValidatorPublicKey returns the public key of the validator given
 func getValidatorPublicKey(validator *stakeTypes.Validator) (cmtCrypto.PubKey, error) {
 	cmtPubKeyProto, err := validator.CmtConsPublicKey()
@@ -1233,7 +1241,7 @@ func getValidatorPublicKey(validator *stakeTypes.Validator) (cmtCrypto.PubKey, e
 		return nil, fmt.Errorf("failed to convert validator %s public key: %w", validator.Signer, err)
 	}
 
-	return cmtPubKey, nil
+	return committedSignaturePubKey{PubKey: cmtPubKey}, nil
 }
 
 // findCheckpointTx finds the checkpoint tx from the given txs that generated the given extension

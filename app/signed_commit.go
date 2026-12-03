@@ -78,7 +78,7 @@ func authenticateCommitVote(ctx sdk.Context, height int64, round int32, vote abc
 	extSignBytes, nonRpSignBytes := cmtTypes.VoteExtensionSignBytes(ctx.ChainID(), &cmtproto.Vote{
 		Height: height - 1, Round: round, Extension: vote.VoteExtension, NonRpExtension: vote.NonRpVoteExtension,
 	})
-	if !cmtTypes.VerifySignatureCached(key, extSignBytes, vote.ExtensionSignature) || !cmtTypes.VerifySignatureCached(key, nonRpSignBytes, vote.NonRpExtensionSignature) {
+	if !key.VerifySignature(extSignBytes, vote.ExtensionSignature) || !key.VerifySignature(nonRpSignBytes, vote.NonRpExtensionSignature) {
 		return nil, fmt.Errorf("invalid commit extension signature")
 	}
 	return verified, nil
