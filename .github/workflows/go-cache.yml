@@ -53,6 +53,9 @@ jobs:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
 
+      # Pins every file to the fixed date with nothing marked changed. That is
+      # only sound because this job never restores the build cache: it fills
+      # one from scratch.
       - name: Normalise file times for the test cache
         run: bash .github/scripts/normalize-mtimes.sh
 

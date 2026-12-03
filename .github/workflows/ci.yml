@@ -88,7 +88,10 @@ jobs:
         with:
           go-version: ${{ steps.go.outputs.go-version }}
 
+      # Without a commit to diff against, the restored test results can't be
+      # trusted across same-size edits, so the checkout times stay.
       - name: Normalise file times for the test cache
+        if: steps.gocache.outputs.build-sha != ''
         env:
           BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
         run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"

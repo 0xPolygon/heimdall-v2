@@ -22,11 +22,16 @@ if ! git cat-file -e "${base}^{commit}" 2>/dev/null &&
   exit 0
 fi
 
+# Parent directories too: a test that stats a directory sees its mtime.
 changed=0
 while IFS= read -r -d '' f; do
   if [ -e "$f" ]; then
     touch -h "$f"
     changed=$((changed + 1))
+  fi
+  dir=$(dirname "$f")
+  if [ -d "$dir" ]; then
+    touch -h "$dir"
   fi
 done < <(git diff -z --name-only --no-renames "$base" HEAD)
 echo "marked $changed files changed since $base"
