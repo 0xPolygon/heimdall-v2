@@ -110,6 +110,7 @@ func (s sideMsgServer) SideHandleTopupTx(ctx sdk.Context, msgI sdk.Msg) sidetxs.
 		ctx,
 		s.k.contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         msg.TxHash,
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.MainChainTxConfirmations,

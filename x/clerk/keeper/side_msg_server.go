@@ -106,6 +106,7 @@ func (srv *sideMsgServer) SideHandleMsgEventRecord(ctx sdk.Context, m sdk.Msg) (
 		ctx,
 		srv.contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         common.HexToHash(msg.TxHash).Bytes(),
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.GetMainChainTxConfirmations(),

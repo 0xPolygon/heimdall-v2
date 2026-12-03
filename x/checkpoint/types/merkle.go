@@ -38,6 +38,7 @@ func IsValidCheckpoint(ctx context.Context, start uint64, end uint64, rootHash [
 		existsCache = cache.NewCache[bool](defaultTTL)
 	})
 
+	ctx = helper.WithCheckpointRead(ctx, start, end, checkpointLength, confirmations)
 	existsKey := fmt.Sprintf("%d-%d", end, confirmations)
 	exists, err := existsCache.Get(existsKey)
 
@@ -69,10 +70,10 @@ func IsValidCheckpoint(ctx context.Context, start uint64, end uint64, rootHash [
 			)
 		}
 
-		existsCache.Set(existsKey, exists)
+		existsCache.SetObserved(existsKey, exists, helper.CheckpointReadTime(ctx, false))
 	}
 
-	rootKey := fmt.Sprintf("%d-%d-%d", start, end, checkpointLength)
+	rootKey := fmt.Sprintf("%d-%d-%d-%d", start, end, checkpointLength, confirmations)
 	root, err := rootCache.Get(rootKey)
 	if err != nil {
 		helper.Logger.With("module", "x/checkpoint/types").Debug("Root hash not found in cache, querying contract",
@@ -94,7 +95,7 @@ func IsValidCheckpoint(ctx context.Context, start uint64, end uint64, rootHash [
 		}
 
 		if len(root) > 0 {
-			rootCache.Set(rootKey, root)
+			rootCache.SetObserved(rootKey, root, helper.CheckpointReadTime(ctx, true))
 		}
 	}
 

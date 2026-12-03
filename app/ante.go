@@ -18,6 +18,8 @@ type HandlerOptions struct {
 	ante.HandlerOptions
 	SideTxConfig sidetxs.SideTxConfigurator
 	StakeKeeper  stakeante.StakeKeeper
+	// ReceiptPrefetch, if set, is called in CheckTx for txs that passed every other check.
+	ReceiptPrefetch func(sdk.Context, sdk.Tx)
 }
 
 // maxMultiSendOutputs bounds aggregate bank-transfer outputs per tx so flat-ante txs can't fan out unboundedly.
@@ -64,7 +66,25 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 		ante.NewSigVerificationDecorator(options.AccountKeeper, options.SignModeHandler),
 		ante.NewIncrementSequenceDecorator(options.AccountKeeper),
 		sidetxs.NewSideTxDecorator(options.SideTxConfig),
+		receiptPrefetchDecorator{request: options.ReceiptPrefetch},
 	}
 
 	return sdk.ChainAnteDecorators(anteDecorators...), nil
+}
+
+// receiptPrefetchDecorator starts the L1 receipt fetch of a side tx when it enters the mempool.
+// It runs last, so only txs that passed signature, fee and side-tx checks reach it, and only in
+// CheckTx: it never runs in block execution and has no effect on state. CheckTx fees are not a
+// payment for this work (they are only charged if the tx is included), so the protection is
+// elsewhere: only side msgs signed by a current validator are fetched, and the store
+// rate-limits speculative fetches, dedupes by tx hash and drops work when full.
+type receiptPrefetchDecorator struct {
+	request func(sdk.Context, sdk.Tx)
+}
+
+func (d receiptPrefetchDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+	if d.request != nil && ctx.IsCheckTx() && !ctx.IsReCheckTx() && !simulate {
+		d.request(ctx, tx)
+	}
+	return next(ctx, tx, simulate)
 }

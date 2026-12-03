@@ -132,6 +132,7 @@ func (s *sideMsgServer) SideHandleMsgValidatorJoin(ctx sdk.Context, msgI sdk.Msg
 		ctx,
 		contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         msg.TxHash,
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.MainChainTxConfirmations,
@@ -342,6 +343,7 @@ func (s *sideMsgServer) SideHandleMsgStakeUpdate(ctx sdk.Context, msgI sdk.Msg) 
 		ctx,
 		contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         msg.TxHash,
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.MainChainTxConfirmations,
@@ -443,6 +445,7 @@ func (s *sideMsgServer) SideHandleMsgSignerUpdate(ctx sdk.Context, msgI sdk.Msg)
 		ctx,
 		contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         msg.TxHash,
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.MainChainTxConfirmations,
@@ -584,6 +587,7 @@ func (s *sideMsgServer) SideHandleMsgValidatorExit(ctx sdk.Context, msgI sdk.Msg
 		ctx,
 		contractCaller,
 		helper.ReceiptValidationParams{
+			LogIndex:       &msg.LogIndex,
 			TxHash:         msg.TxHash,
 			MsgBlockNumber: msg.BlockNumber,
 			Confirmations:  params.MainChainTxConfirmations,
