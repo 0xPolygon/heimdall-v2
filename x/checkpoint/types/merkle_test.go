@@ -152,3 +152,23 @@ func TestIsValidCheckpoint_ChecksExactBlockExistenceTarget(t *testing.T) {
 	require.True(t, ok)
 	caller.AssertCalled(t, "CheckIfBlocksExist", mock.Anything, end+confirmations)
 }
+
+func TestResetValidationCachesQueriesBorAgain(t *testing.T) {
+	const start, end, length, confirmations = 900_000, 900_100, 256, 7
+	root := []byte{0xbe, 0xef}
+
+	valid := new(helpermocks.IContractCaller)
+	valid.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(true, nil)
+	valid.On("GetRootHash", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(root, nil)
+	ok, err := checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, valid, confirmations)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	checkpointTypes.ResetValidationCaches()
+
+	down := new(helpermocks.IContractCaller)
+	down.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(false, errors.New("bor unreachable"))
+	_, err = checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, down, confirmations)
+	require.ErrorIs(t, err, borTypes.ErrFailedToQueryBor, "after a reset the cached answer is gone")
+	down.AssertExpectations(t)
+}
