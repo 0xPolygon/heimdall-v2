@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/big"
 	"strconv"
-	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -42,7 +41,7 @@ func (rl *RootChainListener) fetchAndValidateStakeEventLog(ctx context.Context, 
 	if err = helper.ExponentialBackoff(func() error {
 		receipt, err = rl.contractCaller.MainChainClient.TransactionReceipt(ctx, common.HexToHash(hit.TransactionHash))
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		return nil, fmt.Errorf("self-healing: failed to fetch L1 receipt for tx %s: %w", hit.TransactionHash, err)
 	}
 
