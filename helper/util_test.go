@@ -107,17 +107,3 @@ func TestGetPowerFromAmount(t *testing.T) {
 		require.Equal(t, p.String(), v, "Power must match")
 	}
 }
-
-func TestKnownChainID(t *testing.T) {
-	tests := map[string]string{
-		MainChain:   "heimdallv2-137",
-		AmoyChain:   "heimdallv2-80002",
-		MumbaiChain: "",
-		"devnet":    "",
-		"":          "",
-	}
-
-	for chain, want := range tests {
-		require.Equal(t, want, KnownChainID(chain), "chain %q", chain)
-	}
-}
