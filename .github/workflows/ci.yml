@@ -13,14 +13,13 @@ on:
     - cron: '0 2 * * *' # nightly full suite on develop
   workflow_dispatch:
 
-# Pull requests to any branch but main get the fast gate: lint, and tests for
-# the packages the change affects (scripts/ci/affectedpkgs). Pushes, the
-# nightly run, manual runs and pull requests to main run the full suite:
-# every test, the build and coverage.
+# Pull requests to any branch but main get the fast gate: lint, a compile of
+# every package and test file, and tests for the packages the change affects
+# (scripts/ci/affectedpkgs). Pushes, the nightly run, manual runs and pull
+# requests to main run the full suite: every test, make build and coverage.
 jobs:
   build:
     name: build
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,7 +35,17 @@ jobs:
         with:
           go-version: ${{ steps.go.outputs.go-version }}
 
+      # Every run: compile all non-test code, and type-check every test file
+      # without linking. unreachable (generated .pulsar.go files) and
+      # unusedresult are off because develop already has findings for them.
+      - name: Compile
+        run: |
+          go build ./...
+          go vet -unreachable=false -unusedresult=false ./...
+
+      # Full suite only: the release binary with its version ldflags.
       - name: 'Build binaries'
+        if: github.event_name != 'pull_request' || github.base_ref == 'main'
         run: make build
 
   lint:
