@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       scope: ${{ steps.scope.outputs.CI_SCOPE }}
+      merge: ${{ steps.scope.outputs.MERGE_SHA }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -89,7 +90,7 @@ jobs:
       - name: Checkout heimdall-v2
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
           persist-credentials: false
 
       - name: Build heimdall-v2 docker image

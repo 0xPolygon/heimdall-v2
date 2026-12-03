@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       scope: ${{ steps.scope.outputs.CI_SCOPE }}
+      merge: ${{ steps.scope.outputs.MERGE_SHA }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
 
       - name: Install Go
         id: go
@@ -74,11 +75,14 @@ jobs:
 
   lint:
     name: lint
+    # Runs even if scope failed; scope only supplies the commit to check out.
+    if: ${{ !cancelled() }}
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
           fetch-depth: 0
 
       - name: Install Go
@@ -121,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
           # A pull request checks out its merge commit; the first parent is the base.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
@@ -174,7 +178,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
       - name: Download artifacts
         uses: actions/download-artifact@v8
       # A develop pull request whose selected packages all fall outside the
