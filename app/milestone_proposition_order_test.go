@@ -146,10 +146,11 @@ func fakeL1WithBatchDelay(t *testing.T, rtt, batchDelay time.Duration) *httptest
 		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":%s}`, q.ID, receipt(i))
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Read the body first: net/http only notices a client disconnect once it's consumed.
+		body, _ := io.ReadAll(r.Body)
 		if !sleepCtx(r.Context(), rtt) {
 			return
 		}
-		body, _ := io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		if bytes.HasPrefix(bytes.TrimSpace(body), []byte("[")) {
 			if !sleepCtx(r.Context(), batchDelay) {
