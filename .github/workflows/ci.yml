@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || github.sha }}
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
 
       - name: Install Go
         id: go
@@ -83,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || github.sha }}
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
           fetch-depth: 0
 
       - name: Install Go
@@ -126,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || github.sha }}
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
           # A pull request checks out its merge commit; the first parent is the base.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
@@ -179,7 +179,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || github.sha }}
+          ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
       - name: Download artifacts
         uses: actions/download-artifact@v8
       # A develop pull request whose selected packages all fall outside the
