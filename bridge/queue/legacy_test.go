@@ -25,7 +25,7 @@ func recordingLogger(lines *[]logLine) fakeLogger {
 }
 
 func TestReportLegacyDrop(t *testing.T) {
-	inUse := fmt.Errorf("delete queue: %w", &amqp.Error{Code: amqp.PreconditionFailed, Reason: "queue in use"})
+	inUse := fmt.Errorf("drop: %w", errLegacyInUse)
 
 	tests := []struct {
 		name  string
@@ -117,13 +117,15 @@ func TestDropLegacyQueueFailsToDial(t *testing.T) {
 
 func TestDropLegacyQueueAMQP(t *testing.T) {
 	f := newAMQPFixture(t)
-	name := f.broker.queue + ".legacy"
-	t.Cleanup(func() { deleteQueues(t, f.broker.url, name) })
 
-	declare := func(t *testing.T, messages int) {
+	// each subtest gets a queue of its own, so any of them runs alone
+	declare := func(t *testing.T, queueType string, messages int) string {
 		t.Helper()
 
-		_, err := f.admin.QueueDeclare(name, true, false, false, false, nil)
+		name := fmt.Sprintf("%s.legacy.%s.%d", f.broker.queue, queueType, messages)
+		t.Cleanup(func() { deleteQueues(t, f.broker.url, name) })
+
+		_, err := f.admin.QueueDeclare(name, true, false, false, false, amqp.Table{"x-queue-type": queueType})
 		require.NoError(t, err)
 
 		for range messages {
@@ -134,52 +136,63 @@ func TestDropLegacyQueueAMQP(t *testing.T) {
 			q, err := f.inspect(name)
 			return err == nil && q.Messages == messages
 		}, 5*time.Second, 10*time.Millisecond)
+
+		return name
 	}
 
-	t.Run("removes an unused queue and its backlog", func(t *testing.T) {
-		declare(t, 3)
+	for _, queueType := range []string{"classic", "quorum"} {
+		t.Run("removes an unused "+queueType+" queue and its backlog", func(t *testing.T) {
+			name := declare(t, queueType, 3)
 
-		n, err := dropLegacyQueue(t.Context(), f.broker.url, name)
-		require.NoError(t, err)
-		require.Equal(t, 3, n)
+			n, err := dropLegacyQueue(t.Context(), f.broker.url, name)
+			require.NoError(t, err)
+			require.Equal(t, 3, n)
 
-		_, err = f.inspect(name)
-		require.Error(t, err, "the queue is gone")
-	})
+			_, err = f.inspect(name)
+			require.Error(t, err, "the queue is gone")
+		})
+
+		t.Run("keeps a "+queueType+" queue with a consumer", func(t *testing.T) {
+			name := declare(t, queueType, 2)
+
+			ch, err := f.conn.Channel()
+			require.NoError(t, err)
+			_, err = ch.Consume(name, "legacy-reader", false, false, false, false, nil)
+			require.NoError(t, err)
+
+			_, err = dropLegacyQueue(t.Context(), f.broker.url, name)
+			require.ErrorIs(t, err, errLegacyInUse)
+
+			// the unacked deliveries go back to the queue once the consumer leaves
+			require.NoError(t, ch.Close())
+			require.Eventually(t, func() bool {
+				q, err := f.inspect(name)
+				return err == nil && q.Messages == 2
+			}, 5*time.Second, 10*time.Millisecond, "the queue is kept with its messages")
+		})
+	}
 
 	t.Run("does nothing when the queue is absent", func(t *testing.T) {
-		n, err := dropLegacyQueue(t.Context(), f.broker.url, name)
+		n, err := dropLegacyQueue(t.Context(), f.broker.url, f.broker.queue+".absent")
 		require.NoError(t, err)
 		require.Zero(t, n)
 	})
 
-	t.Run("keeps a queue with a consumer", func(t *testing.T) {
-		declare(t, 2)
-
-		ch, err := f.conn.Channel()
-		require.NoError(t, err)
-		_, err = ch.Consume(name, "legacy-reader", false, false, false, false, nil)
+	t.Run("reports a queue it cannot inspect", func(t *testing.T) {
+		// another connection's exclusive queue answers a passive declare with RESOURCE_LOCKED
+		name := f.broker.queue + ".exclusive"
+		_, err := f.admin.QueueDeclare(name, false, true, true, false, nil)
 		require.NoError(t, err)
 
 		_, err = dropLegacyQueue(t.Context(), f.broker.url, name)
-
-		var amqpErr *amqp.Error
-		require.ErrorAs(t, err, &amqpErr)
-		require.Equal(t, amqp.PreconditionFailed, amqpErr.Code)
-
-		// the unacked deliveries go back to the queue once the consumer leaves
-		require.NoError(t, ch.Close())
-		require.Eventually(t, func() bool {
-			q, err := f.inspect(name)
-			return err == nil && q.Messages == 2
-		}, 5*time.Second, 10*time.Millisecond, "the queue is kept with its messages")
+		require.ErrorContains(t, err, "inspect queue")
 	})
 
 	t.Run("stops with its context", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		_, err := dropLegacyQueue(ctx, f.broker.url, name)
+		_, err := dropLegacyQueue(ctx, f.broker.url, f.broker.queue+".absent")
 		require.Error(t, err)
 	})
 }
