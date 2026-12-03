@@ -135,8 +135,13 @@ jobs:
         with:
           go-version: ${{ steps.go.outputs.go-version }}
 
+      # Without a commit to diff against, the restored test results can't be
+      # trusted across same-size edits, so the checkout times stay.
       - name: Normalise file times for the test cache
-        run: bash .github/scripts/normalize-mtimes.sh "${{ steps.gocache.outputs.build-sha }}"
+        if: steps.gocache.outputs.build-sha != ''
+        env:
+          BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
+        run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"
 
       - name: Scope
         env:
@@ -183,79 +188,3 @@ jobs:
           flags: ${{ needs.scope.outputs.scope == 'fast' && 'affected' || 'full' }}
           fail_ci_if_error: true
           verbose: true
-
-  # The only job that saves Go caches. Every other job, diffguard.yml and
-  # nightly-govulncheck.yml restore them through .github/actions/restore-go-cache
-  # (inlined in nightly-govulncheck.yml). It starts from an
-  # empty build cache, so the saved entry holds exactly what develop's build,
-  # lint and tests use, and doesn't grow from one push to the next.
-  cache:
-    name: cache
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: ci-cache-develop
-      # Saves are the last steps, so a cancelled run saves nothing. GitHub
-      # still drops superseded pending runs, so these don't queue up.
-      cancel-in-progress: false
-    services:
-      rabbitmq:
-        image: mirror.gcr.io/library/rabbitmq:4.4-alpine
-        ports:
-          - 5672:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
-
-      - name: Install Go
-        id: go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Restore Go module cache
-        id: gomod
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/go/pkg/mod
-          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
-
-      - name: Normalise file times for the test cache
-        run: bash .github/scripts/normalize-mtimes.sh
-
-      - name: Build
-        run: make build
-
-      # Failures here only leave entries out of the cache; build, lint and
-      # test report them.
-      - name: Fill the lint cache
-        continue-on-error: true
-        run: make lint-deps && ./build/bin/golangci-lint run --config ./.golangci.yml
-
-      - name: Fill the test cache
-        continue-on-error: true
-        run: make test-coverage
-
-      - name: Save Go module cache
-        if: steps.gomod.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/go/pkg/mod
-          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
-
-      - name: Save Go build, test and lint caches
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-          key: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.sha }}

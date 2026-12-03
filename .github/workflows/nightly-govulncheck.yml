@@ -38,7 +38,7 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # Restore only: develop's ci.yml `cache` job owns the entries. These
+      # Restore only: go-cache.yml, on develop pushes, owns the entries. These
       # mirror .github/actions/restore-go-cache inline because the workspace
       # holds matrix.ref, which may predate that action. Paths must match the
       # saved entry exactly for the restore to hit.

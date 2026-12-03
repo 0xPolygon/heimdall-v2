@@ -15,18 +15,36 @@ if [ -z "$base" ]; then
   exit 0
 fi
 
-if ! git cat-file -e "${base}^{commit}" 2>/dev/null &&
-  ! git fetch --no-tags --quiet --depth=1 origin "$base"; then
-  echo "cache commit $base is not reachable, marking every file as changed"
+mark_all_changed() {
+  echo "$1, marking every file as changed"
   find . -path ./.git -prune -o -exec touch -h {} +
   exit 0
+}
+
+if ! git cat-file -e "${base}^{commit}" 2>/dev/null &&
+  ! git fetch --no-tags --quiet --depth=1 origin "$base"; then
+  mark_all_changed "cache commit $base is not reachable"
 fi
 
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+if ! git diff -z --name-only --no-renames "$base" HEAD >"$list"; then
+  mark_all_changed "cannot diff against cache commit $base"
+fi
+
+# Directories up to the root too: a test that stats a directory sees its mtime.
 changed=0
 while IFS= read -r -d '' f; do
   if [ -e "$f" ]; then
     touch -h "$f"
     changed=$((changed + 1))
   fi
-done < <(git diff -z --name-only --no-renames "$base" HEAD)
+  dir=$(dirname "$f")
+  while [ "$dir" != "." ]; do
+    if [ -d "$dir" ]; then
+      touch -h "$dir"
+    fi
+    dir=$(dirname "$dir")
+  done
+done <"$list"
 echo "marked $changed files changed since $base"

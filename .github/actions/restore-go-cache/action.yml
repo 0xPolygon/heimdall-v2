@@ -1,7 +1,7 @@
 name: Restore Go caches
 description: >
   Restore the Go module cache and the build, test and lint caches that the
-  ci.yml `cache` job saves on every push to develop. Restore only: jobs that
+  go-cache.yml workflow saves on every push to develop. Restore only: jobs that
   use this never save, so pull requests don't fill the repository's cache
   budget and evict the develop entries.
 
@@ -41,4 +41,9 @@ runs:
       shell: bash
       env:
         MATCHED: ${{ steps.build.outputs.cache-matched-key }}
-      run: echo "sha=${MATCHED##*-}" >> "$GITHUB_OUTPUT"
+      # Only a full commit hash goes out; anything else counts as a miss.
+      run: |
+        sha="${MATCHED##*-}"
+        if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        fi
