@@ -59,10 +59,12 @@ test:
 .PHONY: test-coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	@go test ./... \
+	@# A pipeline exits with its last command's status: keep go test's for make.
+	@{ go test ./... \
 		-coverprofile=coverage.tmp \
 		-coverpkg=$(COVERAGE_PKGS) \
-		2>&1 | grep -v "coverage:.*of statements in"
+		2>&1; echo $$? > .test-exit-status; } | grep -v "coverage:.*of statements in"; \
+	status=$$(cat .test-exit-status); rm -f .test-exit-status; exit $$status
 	@echo "Filtering out generated files from coverage report..."
 	@grep -v "_mocks.go" coverage.tmp | grep -v "\.pb\.go" | grep -v "\.pb\.gw\.go" > coverage.out
 	@rm coverage.tmp
