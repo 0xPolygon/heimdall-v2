@@ -37,6 +37,9 @@ func TestScanChainID(t *testing.T) {
 		{name: "scalars before it", doc: `{"a":1,"b":true,"c":null,"d":-0.5e-3,"chain_id":"c-1"}`, want: "c-1"},
 		{name: "escaped key and value", doc: `{"chain\u005fid":"dev\u002dnet"}`, want: "dev-net"},
 		{name: "first of duplicate keys", doc: `{"chain_id":"first","chain_id":"second"}`, want: "first"},
+		{name: "empty key before it", doc: `{"":"a","chain_id":"x"}`, want: "x"},
+		{name: "escaped quote in a key", doc: `{"k\"ey":1,"chain_id":"x"}`, want: "x"},
+		{name: "fake chain_id inside a skipped string", doc: `{"note":"x\",\"chain_id\":\"evil","chain_id":"good"}`, want: "good"},
 	}
 
 	for _, tc := range tests {
