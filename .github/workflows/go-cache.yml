@@ -62,6 +62,11 @@ jobs:
       - name: Build
         run: make build
 
+      # Every module, test-only ones included, before the fill steps that may fail:
+      # a module cache saved incomplete stays that way until go.sum changes.
+      - name: Download modules
+        run: go mod download
+
       # Failures here only leave entries out of the cache; ci.yml's build, lint
       # and test report them.
       - name: Fill the lint cache
