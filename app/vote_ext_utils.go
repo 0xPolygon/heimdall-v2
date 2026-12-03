@@ -212,7 +212,7 @@ func ValidateVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abci
 			return fmt.Errorf("failed to encode CanonicalVoteExtension: %w", err)
 		}
 
-		if !cmtPubKey.VerifySignature(extSignBytes, vote.ExtensionSignature) {
+		if !cometTypes.VerifySignatureCached(cmtPubKey, extSignBytes, vote.ExtensionSignature) {
 			return fmt.Errorf("failed to verify validator %X vote extension signature", valAddrStr)
 		}
 
@@ -524,7 +524,7 @@ func filterVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abciTy
 			return nil, fmt.Errorf("failed to encode CanonicalVoteExtension: %w", err)
 		}
 
-		if !cmtPubKey.VerifySignature(extSignBytes, vote.ExtensionSignature) {
+		if !cometTypes.VerifySignatureCached(cmtPubKey, extSignBytes, vote.ExtensionSignature) {
 			if applyVEsFilteringFixes {
 				logger.Warn("Failed to verify ExtensionSignature, emitting placeholder",
 					"validator", valAddrStr)
@@ -537,7 +537,7 @@ func filterVoteExtensions(ctx sdk.Context, reqHeight int64, extVoteInfo []abciTy
 		// Verify NonRpExtensionSignature to prevent a pass for filterVoteExtensions
 		// with a valid ExtensionSignature but an invalid NonRpExtensionSignature.
 		if applyVEsFilteringFixes {
-			if !cmtPubKey.VerifySignature(vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
+			if !cometTypes.VerifySignatureCached(cmtPubKey, vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
 				logger.Warn("Failed to verify NonRpExtensionSignature, emitting placeholder",
 					"validator", valAddrStr)
 				validVoteExtensions = append(validVoteExtensions, toFilteredPlaceholder(vote))
@@ -1032,7 +1032,7 @@ func checkNonRpVoteExtensionsSignatures(ctx sdk.Context, extVoteInfo []abciTypes
 			return err
 		}
 
-		if !cmtPubKey.VerifySignature(vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
+		if !cometTypes.VerifySignatureCached(cmtPubKey, vote.NonRpVoteExtension, vote.NonRpExtensionSignature) {
 			return fmt.Errorf("failed to verify validator %X vote extension signature", valAddr)
 		}
 	}
