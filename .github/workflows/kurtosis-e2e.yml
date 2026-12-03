@@ -111,6 +111,8 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+    # Explicit, so a failed scope job (both builds then run) doesn't skip the legs.
+    if: ${{ !cancelled() && needs.build-bor.result == 'success' && needs.build-heimdall-v2.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.
@@ -276,6 +278,8 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+    # Explicit, so a failed scope job (both builds then run) doesn't skip the legs.
+    if: ${{ !cancelled() && needs.build-bor.result == 'success' && needs.build-heimdall-v2.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.

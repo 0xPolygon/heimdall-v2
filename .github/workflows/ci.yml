@@ -164,7 +164,10 @@ jobs:
   codecov:
     # Develop pull requests upload the affected packages' coverage under the
     # affected flag, so Codecov still posts patch coverage on them; only the
-    # full flag counts toward project coverage (codecov.yml).
+    # full flag counts toward project coverage (codecov.yml). Only the test
+    # job's result counts: a failed scope job falls back to the full suite, so
+    # it must not drop the upload.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     needs: [scope, test]
     steps:
