@@ -1240,7 +1240,7 @@ func rejectUnknownVoteExtFields(bz []byte) error {
 }
 
 // prefetchReceiptsTimeout is half of timeout_precommit (1s).
-const prefetchReceiptsTimeout = 500 * time.Millisecond
+var prefetchReceiptsTimeout = 500 * time.Millisecond
 
 // prefetchReceipts decodes txs, extracts L1 tx hashes from side-tx messages,
 // and batch-fetches their receipts into the cache.
