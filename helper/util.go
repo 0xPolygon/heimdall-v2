@@ -402,3 +402,15 @@ func GetInitialBlockHeight(chainID string) uint64 {
 		return devnetInitialBlockHeight
 	}
 }
+
+// KnownChainID returns the genesis chain-id of a public network, or "" for any other chain.
+func KnownChainID(chain string) string {
+	switch chain {
+	case MainChain:
+		return mainnetChainID
+	case AmoyChain:
+		return amoyChainID
+	default:
+		return ""
+	}
+}

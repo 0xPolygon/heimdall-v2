@@ -184,6 +184,10 @@ func initRootCmd(
 		},
 		PostSetup: func(svrCtx *server.Context, clientCtx client.Context, ctx context.Context, g *errgroup.Group) error {
 			helper.InitHeimdallConfig(ctx, "")
+			if err := verifyAssumedChainID(ctx, clientCtx.Client, svrCtx.Viper, helper.GetConfig().Chain); err != nil {
+				return err
+			}
+
 			bridgeEnabled := viper.GetBool(helper.BridgeFlag)
 			registerBorChainClientCleanup(ctx, g, helper.CloseBorChainClients)
 
@@ -482,7 +486,7 @@ func newApp(
 	appOpts servertypes.AppOptions,
 ) servertypes.Application {
 	helper.InitHeimdallConfig(context.Background(), "")
-	baseappOptions := server.DefaultBaseappOptions(appOpts)
+	baseappOptions := server.DefaultBaseappOptions(withKnownChainID(appOpts, helper.GetConfig().Chain))
 
 	return app.NewHeimdallApp(
 		logger, db, traceStore, true,
