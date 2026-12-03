@@ -8,10 +8,12 @@ on:
   pull_request:
     branches:
       - '**'
-    types: [opened, synchronize]
+    types: [opened, synchronize, reopened]
   schedule:
     - cron: '0 2 * * *' # nightly full suite on develop
   workflow_dispatch:
+  # retarget.yml runs the full suite when a pull request moves onto main.
+  workflow_call:
 
 # Pull requests to any branch but main get the fast gate: lint, a compile of
 # every package and test file, and tests for the packages the change affects
@@ -122,14 +124,15 @@ jobs:
       - name: 'Run tests with coverage'
         run: make test-coverage ${TEST_PKGS:+TEST_PKGS=$TEST_PKGS}
 
-      - if: env.TEST_PKGS == ''
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: test-coverage
           path: coverage.out
 
   codecov:
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    # Develop pull requests upload the affected packages' coverage under the
+    # affected flag, so Codecov still posts patch coverage on them; only the
+    # full flag counts toward project coverage (codecov.yml).
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -141,6 +144,7 @@ jobs:
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN || '' }}
+          flags: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'affected' || 'full' }}
           fail_ci_if_error: true
           verbose: true
 
