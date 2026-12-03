@@ -38,9 +38,10 @@ jobs:
   build:
     name: build
     # The scope job's decision, so the build, the tests and the coverage flag agree.
+    if: ${{ !cancelled() }}
     needs: scope
     env:
-      CI_SCOPE: ${{ needs.scope.outputs.scope }}
+      CI_SCOPE: ${{ needs.scope.outputs.scope || 'full' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +100,7 @@ jobs:
 
   test:
     name: test
-    if: (github.event.action != 'closed' || github.event.pull_request.merged == true)
+    if: ${{ !cancelled() && (github.event.action != 'closed' || github.event.pull_request.merged == true) }}
     needs: scope
     runs-on: ubuntu-latest
     services:
@@ -116,7 +117,7 @@ jobs:
     env:
       BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
       # The scope job's decision, so the tests and the coverage flag agree.
-      CI_SCOPE: ${{ needs.scope.outputs.scope }}
+      CI_SCOPE: ${{ needs.scope.outputs.scope || 'full' }}
     steps:
       - uses: actions/checkout@v7
         with:
