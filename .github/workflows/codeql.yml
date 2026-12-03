@@ -16,7 +16,7 @@ jobs:
     name: Analyze (go)
     # Full suite only. Pull requests to develop report this check as skipped;
     # pushes to develop and the daily run cover develop.
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    if: github.event_name != 'pull_request' || github.base_ref != 'develop'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:

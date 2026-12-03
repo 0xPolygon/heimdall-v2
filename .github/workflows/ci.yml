@@ -15,10 +15,10 @@ on:
   # retarget.yml runs the full suite when a pull request moves onto main.
   workflow_call:
 
-# Pull requests to any branch but main get the fast gate: lint, a compile of
+# Pull requests to develop get the fast gate: lint, a compile of
 # every package and test file, and tests for the packages the change affects
 # (scripts/ci/affectedpkgs). Pushes, the nightly run, manual runs and pull
-# requests to main run the full suite: every test, make build and coverage.
+# requests to any other branch run the full suite: every test, make build and coverage.
 jobs:
   build:
     name: build
@@ -47,7 +47,7 @@ jobs:
 
       # Full suite only: the release binary with its version ldflags.
       - name: 'Build binaries'
-        if: github.event_name != 'pull_request' || github.base_ref == 'main'
+        if: github.event_name != 'pull_request' || github.base_ref != 'develop'
         run: make build
 
   lint:
@@ -116,7 +116,7 @@ jobs:
       # The full suite on develop pushes and nightly catches anything this
       # selection misses within a day.
       - name: Select affected packages
-        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        if: github.event_name == 'pull_request' && github.base_ref == 'develop'
         run: |
           go run ./scripts/ci/affectedpkgs -base HEAD^1 > "$RUNNER_TEMP/affected-pkgs.txt"
           echo "TEST_PKGS=$RUNNER_TEMP/affected-pkgs.txt" >> "$GITHUB_ENV"
@@ -144,7 +144,7 @@ jobs:
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN || '' }}
-          flags: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'affected' || 'full' }}
+          flags: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && 'affected' || 'full' }}
           fail_ci_if_error: true
           verbose: true
 

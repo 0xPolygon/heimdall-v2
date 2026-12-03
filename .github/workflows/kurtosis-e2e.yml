@@ -31,7 +31,7 @@ env:
 
 jobs:
   build-bor:
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    if: github.event_name != 'pull_request' || github.base_ref != 'develop'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -58,7 +58,7 @@ jobs:
           retention-days: 1
 
   build-heimdall-v2:
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    if: github.event_name != 'pull_request' || github.base_ref != 'develop'
     permissions:
       contents: read
     runs-on: ubuntu-latest
