@@ -22,6 +22,10 @@ import (
 // cap at validatorSetSize * maxStakeNoncesPerCycle on that single node.
 const maxStakeNoncesPerCycle = 10
 
+// selfHealBackoffWait is the first retry wait for self-heal L1 and subgraph
+// fetches; tests shorten it so failure paths don't pay real seconds.
+var selfHealBackoffWait = time.Second
+
 type subGraphClient struct {
 	graphUrl   string
 	httpClient *http.Client
@@ -192,7 +196,7 @@ func (rl *RootChainListener) resolveCheckpointAckLog(ctx context.Context, latest
 	if err = helper.ExponentialBackoff(func() error {
 		receipt, err = rl.contractCaller.MainChainClient.TransactionReceipt(ctx, common.HexToHash(latestL1Checkpoint.TransactionHash))
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		return nil, fmt.Errorf("failed to get transaction receipt: %w", err)
 	}
 
@@ -312,7 +316,7 @@ func (rl *RootChainListener) fetchValidatorNonces(ctx context.Context, id uint64
 	if err = helper.ExponentialBackoff(func() error {
 		l1MaxNonce, err = rl.getMaxL1NonceForValidator(ctx, id)
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		rl.Logger.Error("Self-healing: failed to fetch latest nonce from Ethereum (L1) for validator", "validatorId", id, "error", err)
 		return 0, 0, false
 	}
@@ -342,7 +346,7 @@ func (rl *RootChainListener) replayStakeEvent(ctx context.Context, id, l1MaxNonc
 	if err = helper.ExponentialBackoff(func() error {
 		hit, err = rl.getStakeEventRefByNonce(ctx, id, nonce)
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		rl.Logger.Error("Self-healing: failed to retrieve stake event from subgraph", "validatorId", id, "nonce", nonce, "error", err)
 		return false
 	}
