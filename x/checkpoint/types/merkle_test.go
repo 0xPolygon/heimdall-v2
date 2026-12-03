@@ -133,6 +133,7 @@ func TestIsValidCheckpoint_ContractCallerPanic(t *testing.T) {
 // or any other combination): the target block for existence checking must
 // be past the requested confirmations, not before it.
 func TestIsValidCheckpoint_ChecksExactBlockExistenceTarget(t *testing.T) {
+	checkpointTypes.ResetValidationCaches()
 	caller := new(helpermocks.IContractCaller)
 	const end, confirmations = uint64(900_000), uint64(12)
 	caller.On("CheckIfBlocksExist", mock.Anything, end+confirmations).Return(true, nil)
@@ -151,4 +152,33 @@ func TestIsValidCheckpoint_ChecksExactBlockExistenceTarget(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	caller.AssertCalled(t, "CheckIfBlocksExist", mock.Anything, end+confirmations)
+}
+
+func TestResetValidationCachesQueriesBorAgain(t *testing.T) {
+	checkpointTypes.ResetValidationCaches()
+	const start, end, length, confirmations = 900_000, 900_100, 256, 7
+	root := []byte{0xbe, 0xef}
+
+	valid := new(helpermocks.IContractCaller)
+	valid.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(true, nil)
+	valid.On("GetRootHash", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(root, nil)
+	ok, err := checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, valid, confirmations)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	checkpointTypes.ResetValidationCaches()
+
+	down := new(helpermocks.IContractCaller)
+	down.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(false, errors.New("bor unreachable"))
+	_, err = checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, down, confirmations)
+	require.ErrorIs(t, err, borTypes.ErrFailedToQueryBor, "after a reset the cached existence answer is gone")
+	down.AssertExpectations(t)
+
+	reorged := new(helpermocks.IContractCaller)
+	reorged.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(true, nil)
+	reorged.On("GetRootHash", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return([]byte{0xca, 0xfe}, nil)
+	ok, err = checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, reorged, confirmations)
+	require.NoError(t, err)
+	require.False(t, ok, "after a reset the cached root is gone")
+	reorged.AssertExpectations(t)
 }

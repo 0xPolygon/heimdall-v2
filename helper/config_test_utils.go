@@ -27,6 +27,14 @@ func InitTestHeimdallConfig(chain string) {
 	pubKeyObject = privKeyObject.PubKey().(secp256k1.PubKey)
 }
 
+// SnapshotTestConfig returns a func that puts back the configuration and keys
+// set when it was called, for a test that changes them to clean up with.
+func SnapshotTestConfig() (restore func()) {
+	prevConf, prevPriv, prevPub := conf, privKeyObject, pubKeyObject
+
+	return func() { conf, privKeyObject, pubKeyObject = prevConf, prevPriv, prevPub }
+}
+
 // SetTestConfig sets test configuration
 func SetTestConfig(cfg CustomAppConfig) {
 	conf = cfg
