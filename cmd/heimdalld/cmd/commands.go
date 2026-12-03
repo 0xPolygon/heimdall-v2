@@ -482,7 +482,7 @@ func newApp(
 	appOpts servertypes.AppOptions,
 ) servertypes.Application {
 	helper.InitHeimdallConfig(context.Background(), "")
-	baseappOptions := server.DefaultBaseappOptions(appOpts)
+	baseappOptions := server.DefaultBaseappOptions(withGenesisChainID(appOpts))
 
 	return app.NewHeimdallApp(
 		logger, db, traceStore, true,
