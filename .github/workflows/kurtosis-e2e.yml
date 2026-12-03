@@ -177,6 +177,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: 'stable'
+          # Only a small pos-workflows test helper is built here, and the
+          # setup-go cache would hold heimdall's modules, keyed on its go.sum.
+          cache: false
 
       - name: Install polycli
         run: |

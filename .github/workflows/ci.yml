@@ -18,9 +18,15 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Go
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+
+      - uses: ./.github/actions/restore-go-cache
+        with:
+          go-version: ${{ steps.go.outputs.go-version }}
 
       - name: 'Build binaries'
         run: make build
@@ -34,9 +40,15 @@ jobs:
           fetch-depth: 0
 
       - name: Install Go
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+
+      - uses: ./.github/actions/restore-go-cache
+        with:
+          go-version: ${{ steps.go.outputs.go-version }}
 
       - name: 'Install linter deps'
         run: make lint-deps
@@ -65,9 +77,24 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Go
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+
+      - uses: ./.github/actions/restore-go-cache
+        id: gocache
+        with:
+          go-version: ${{ steps.go.outputs.go-version }}
+
+      # Without a commit to diff against, the restored test results can't be
+      # trusted across same-size edits, so the checkout times stay.
+      - name: Normalise file times for the test cache
+        if: steps.gocache.outputs.build-sha != ''
+        env:
+          BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
+        run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"
 
       - name: 'Run tests with coverage'
         run: make test-coverage

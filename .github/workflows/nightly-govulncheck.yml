@@ -33,18 +33,30 @@ jobs:
           ref: ${{ matrix.ref }}
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
 
-      - uses: actions/cache@v6
+      # Restore only: go-cache.yml, on develop pushes, owns the entries. These
+      # mirror .github/actions/restore-go-cache inline because the workspace
+      # holds matrix.ref, which may predate that action. Paths must match the
+      # saved entry exactly for the restore to hit.
+      - name: Restore Go module cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-mod-${{ runner.os }}-
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-govulncheck-${{ matrix.ref }}-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-govulncheck-${{ matrix.ref }}-
-            ${{ runner.os }}-govulncheck-
+            ~/.cache/golangci-lint
+          key: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.sha }}
+          restore-keys: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
 
       - name: Run govulncheck
         run: make vulncheck
