@@ -182,10 +182,17 @@ jobs:
           ref: ${{ needs.scope.outputs.merge || ((github.event_name != 'pull_request' || github.run_attempt == '1') && github.sha) || 'refs/heads/no-verified-merge-commit-on-rerun' }}
       - name: Download artifacts
         uses: actions/download-artifact@v8
-      # A develop pull request whose selected packages all fall outside the
-      # coverage run (bor's cmd/ packages, say) produces no profile at all.
+      # A develop pull request whose selected packages all fall outside
+      # COVERAGE_PKGS (peerpolicy/, metrics/, contracts/, say) gets a profile with
+      # only its mode line, which gives Codecov nothing to report.
+      - name: Check for coverage
+        id: coverage
+        run: |
+          if find . -name coverage.out -exec grep -qv '^mode:' {} \; -print | grep -q .; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload coverage to Codecov
-        if: hashFiles('**/coverage.out') != ''
+        if: steps.coverage.outputs.found == 'true'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN || '' }}
