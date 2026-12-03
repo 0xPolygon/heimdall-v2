@@ -34,6 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
 
   build:
@@ -47,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
+          ref: ${{ needs.scope.outputs.merge || github.sha }}
 
       - name: Install Go
         id: go
@@ -82,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
+          ref: ${{ needs.scope.outputs.merge || github.sha }}
           fetch-depth: 0
 
       - name: Install Go
@@ -125,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
+          ref: ${{ needs.scope.outputs.merge || github.sha }}
           # A pull request checks out its merge commit; the first parent is the base.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
@@ -178,7 +179,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.scope.outputs.merge || (github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number)) || '' }}
+          ref: ${{ needs.scope.outputs.merge || github.sha }}
       - name: Download artifacts
         uses: actions/download-artifact@v8
       # A develop pull request whose selected packages all fall outside the
