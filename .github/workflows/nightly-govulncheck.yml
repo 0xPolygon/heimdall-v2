@@ -38,10 +38,25 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # Restore only: develop's ci.yml `cache` job owns the entries.
-      - uses: ./.github/actions/restore-go-cache
+      # Restore only: develop's ci.yml `cache` job owns the entries. These
+      # mirror .github/actions/restore-go-cache inline because the workspace
+      # holds matrix.ref, which may predate that action. Paths must match the
+      # saved entry exactly for the restore to hit.
+      - name: Restore Go module cache
+        uses: actions/cache/restore@v6
         with:
-          go-version: ${{ steps.go.outputs.go-version }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-mod-${{ runner.os }}-
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.sha }}
+          restore-keys: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
 
       - name: Run govulncheck
         run: make vulncheck
