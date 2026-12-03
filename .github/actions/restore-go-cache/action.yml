@@ -41,4 +41,9 @@ runs:
       shell: bash
       env:
         MATCHED: ${{ steps.build.outputs.cache-matched-key }}
-      run: echo "sha=${MATCHED##*-}" >> "$GITHUB_OUTPUT"
+      # Only a full commit hash goes out; anything else counts as a miss.
+      run: |
+        sha="${MATCHED##*-}"
+        if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        fi

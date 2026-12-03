@@ -89,7 +89,9 @@ jobs:
           go-version: ${{ steps.go.outputs.go-version }}
 
       - name: Normalise file times for the test cache
-        run: bash .github/scripts/normalize-mtimes.sh "${{ steps.gocache.outputs.build-sha }}"
+        env:
+          BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
+        run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"
 
       - name: 'Run tests with coverage'
         run: make test-coverage
