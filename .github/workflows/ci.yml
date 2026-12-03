@@ -37,6 +37,10 @@ jobs:
 
   build:
     name: build
+    # The scope job's decision, so the build, the tests and the coverage flag agree.
+    needs: scope
+    env:
+      CI_SCOPE: ${{ needs.scope.outputs.scope }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -61,12 +65,6 @@ jobs:
         run: |
           go build ./...
           go vet -unreachable=false -unusedresult=false ./...
-
-      - name: Scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_ENV"
 
       # Full suite only: the release binary with its version ldflags.
       - name: 'Build binaries'
@@ -102,6 +100,7 @@ jobs:
   test:
     name: test
     if: (github.event.action != 'closed' || github.event.pull_request.merged == true)
+    needs: scope
     runs-on: ubuntu-latest
     services:
       # bridge/queue's broker tests run against a real RabbitMQ
@@ -116,6 +115,8 @@ jobs:
           --health-retries 20
     env:
       BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+      # The scope job's decision, so the tests and the coverage flag agree.
+      CI_SCOPE: ${{ needs.scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -142,12 +143,6 @@ jobs:
         env:
           BUILD_SHA: ${{ steps.gocache.outputs.build-sha }}
         run: bash .github/scripts/normalize-mtimes.sh "$BUILD_SHA"
-
-      - name: Scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_ENV"
 
       # The full suite on develop pushes and nightly catches anything this
       # selection misses within a day.
