@@ -21,7 +21,10 @@ const (
 	legacyDropTimeout = 5 * time.Minute
 )
 
-var errLegacyInUse = errors.New("queue has a consumer")
+var (
+	errLegacyInUse     = errors.New("queue has a consumer")
+	errIfUnusedRefused = errors.New("queue type refuses if-unused")
+)
 
 // removeLegacyQueue drops the queue name in the background and logs the
 // outcome. The goroutine ends when RabbitMQ answers or legacyDropTimeout
@@ -38,7 +41,21 @@ func removeLegacyQueue(url, name string, logger log.Logger) {
 
 // dropLegacyQueue deletes the queue name if no consumer uses it, and reports
 // how many messages it held. A queue that does not exist reports 0.
+//
+// It deletes with if-unused, which RabbitMQ applies atomically, so a consumer
+// that attaches after the check keeps the queue. Quorum queues refuse if-unused
+// with a connection-level error; for them it redials and deletes on the
+// consumer check alone.
 func dropLegacyQueue(ctx context.Context, url, name string) (int, error) {
+	n, err := dropQueueOnce(ctx, url, name, true)
+	if errors.Is(err, errIfUnusedRefused) {
+		return dropQueueOnce(ctx, url, name, false)
+	}
+
+	return n, err
+}
+
+func dropQueueOnce(ctx context.Context, url, name string, ifUnused bool) (int, error) {
 	l, err := dial(ctx, url)
 	if err != nil {
 		return 0, err
@@ -48,12 +65,14 @@ func dropLegacyQueue(ctx context.Context, url, name string) (int, error) {
 	stop := l.abortOn(ctx)
 	defer stop()
 
-	return deleteUnusedQueue(l.conn, name)
+	return deleteUnusedQueue(l.conn, name, ifUnused)
 }
 
-// deleteUnusedQueue checks for consumers itself rather than passing if-unused,
-// which quorum queues refuse.
-func deleteUnusedQueue(conn *amqp.Connection, name string) (int, error) {
+// beforeLegacyDelete runs between the consumer check and the delete. Tests
+// attach a consumer in that window.
+var beforeLegacyDelete = func() {}
+
+func deleteUnusedQueue(conn *amqp.Connection, name string, ifUnused bool) (int, error) {
 	ch, err := conn.Channel()
 	if err != nil {
 		return 0, fmt.Errorf("open channel: %w", err)
@@ -71,14 +90,22 @@ func deleteUnusedQueue(conn *amqp.Connection, name string) (int, error) {
 		return 0, errLegacyInUse
 	}
 
-	const ifUnused, ifEmpty = false, false
+	beforeLegacyDelete()
+
+	const ifEmpty = false
 
 	n, err := ch.QueueDelete(name, ifUnused, ifEmpty, noWait)
-	if err != nil {
+
+	switch {
+	case err == nil:
+		return n, nil
+	case errors.As(err, &amqpErr) && amqpErr.Code == amqp.PreconditionFailed:
+		return 0, errLegacyInUse
+	case errors.As(err, &amqpErr) && amqpErr.Code == amqp.NotImplemented && ifUnused:
+		return 0, errIfUnusedRefused
+	default:
 		return 0, fmt.Errorf("delete queue %s: %w", name, err)
 	}
-
-	return n, nil
 }
 
 func reportLegacyDrop(logger log.Logger, name string, n int, err error) {
