@@ -121,7 +121,7 @@ jobs:
   # lint and tests use, and doesn't grow from one push to the next.
   cache:
     name: cache
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/marcello33/ci-develop-caches')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     concurrency:
       group: ci-cache-develop
