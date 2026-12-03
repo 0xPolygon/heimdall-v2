@@ -157,7 +157,9 @@ func TestWithGenesisChainID(t *testing.T) {
 	})
 
 	t.Run("explicit chain-id is kept without reading genesis", func(t *testing.T) {
-		v := newServerViper(t.TempDir())
+		home := t.TempDir()
+		writeGenesis(t, home, "config/genesis.json", `{"chain_id":"from-genesis"}`)
+		v := newServerViper(home)
 		v.Set(flags.FlagChainID, "explicit-1")
 
 		require.Same(t, v, withGenesisChainID(v))

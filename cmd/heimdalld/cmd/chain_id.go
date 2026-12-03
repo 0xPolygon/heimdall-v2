@@ -244,32 +244,48 @@ type skipState struct {
 // advance consumes chunk until the value ends, returning the bytes used and whether it ended.
 func (st *skipState) advance(chunk []byte) (int, bool) {
 	for i, c := range chunk {
-		switch {
-		case st.escaped:
-			st.escaped = false
-		case st.inString:
-			switch c {
-			case '\\':
-				st.escaped = true
-			case '"':
-				st.inString = false
-				if st.depth == 0 {
-					return i + 1, true
-				}
-			}
-		case c == '"':
-			st.inString = true
-		case c == '{' || c == '[':
-			st.depth++
-		case c == '}' || c == ']':
-			st.depth--
-			if st.depth == 0 {
-				return i + 1, true
-			}
+		var closed bool
+		if st.inString {
+			closed = st.stringByte(c) && st.depth == 0
+		} else {
+			closed = st.structureByte(c)
+		}
+		if closed {
+			return i + 1, true
 		}
 	}
 
 	return len(chunk), false
+}
+
+// stringByte reports whether c closes the current string.
+func (st *skipState) stringByte(c byte) bool {
+	switch {
+	case st.escaped:
+		st.escaped = false
+	case c == '\\':
+		st.escaped = true
+	case c == '"':
+		st.inString = false
+		return true
+	}
+
+	return false
+}
+
+// structureByte reports whether c closes the outermost object or array.
+func (st *skipState) structureByte(c byte) bool {
+	switch c {
+	case '"':
+		st.inString = true
+	case '{', '[':
+		st.depth++
+	case '}', ']':
+		st.depth--
+		return st.depth == 0
+	}
+
+	return false
 }
 
 // skipScalar passes the rest of a number, true, false or null, leaving its delimiter unread.
