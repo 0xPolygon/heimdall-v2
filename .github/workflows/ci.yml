@@ -12,14 +12,29 @@ on:
   schedule:
     - cron: '0 2 * * *' # nightly full suite on develop
   workflow_dispatch:
-  # retarget.yml runs the full suite when a pull request moves onto main.
-  workflow_call:
 
 # Pull requests to develop get the fast gate: lint, a compile of
 # every package and test file, and tests for the packages the change affects
 # (scripts/ci/affectedpkgs). Pushes, the nightly run, manual runs and pull
 # requests to any other branch run the full suite: every test, make build and coverage.
 jobs:
+  # Fast gate or full suite, from the pull request's live base (see
+  # .github/scripts/ci-scope.sh).
+  scope:
+    name: scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.CI_SCOPE }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
+
   build:
     name: build
     runs-on: ubuntu-latest
@@ -45,9 +60,15 @@ jobs:
           go build ./...
           go vet -unreachable=false -unusedresult=false ./...
 
+      - name: Scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_ENV"
+
       # Full suite only: the release binary with its version ldflags.
       - name: 'Build binaries'
-        if: github.event_name != 'pull_request' || github.base_ref != 'develop'
+        if: env.CI_SCOPE == 'full'
         run: make build
 
   lint:
@@ -113,10 +134,16 @@ jobs:
       - name: Normalise file times for the test cache
         run: bash .github/scripts/normalize-mtimes.sh "${{ steps.gocache.outputs.build-sha }}"
 
+      - name: Scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_ENV"
+
       # The full suite on develop pushes and nightly catches anything this
       # selection misses within a day.
       - name: Select affected packages
-        if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+        if: env.CI_SCOPE == 'fast'
         run: |
           go run ./scripts/ci/affectedpkgs -base HEAD^1 > "$RUNNER_TEMP/affected-pkgs.txt"
           echo "TEST_PKGS=$RUNNER_TEMP/affected-pkgs.txt" >> "$GITHUB_ENV"
@@ -134,17 +161,20 @@ jobs:
     # affected flag, so Codecov still posts patch coverage on them; only the
     # full flag counts toward project coverage (codecov.yml).
     runs-on: ubuntu-latest
-    needs: test
+    needs: [scope, test]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Download artifacts
         uses: actions/download-artifact@v8
+      # A develop pull request whose selected packages all fall outside the
+      # coverage run (bor's cmd/ packages, say) produces no profile at all.
       - name: Upload coverage to Codecov
+        if: hashFiles('**/coverage.out') != ''
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN || '' }}
-          flags: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && 'affected' || 'full' }}
+          flags: ${{ needs.scope.outputs.scope == 'fast' && 'affected' || 'full' }}
           fail_ci_if_error: true
           verbose: true
 

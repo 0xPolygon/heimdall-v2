@@ -19,7 +19,6 @@ on:
       bor_ref:
         description: bor ref to test against, e.g. the matching release candidate branch
         default: develop
-  workflow_call:
 
 concurrency:
   # Pushes, nightly and manual runs on the same ref don't cancel each other.
@@ -30,8 +29,26 @@ env:
   POLYCLI_VERSION: v0.1.103
 
 jobs:
+  # Fast gate or full suite, from the pull request's live base (see
+  # .github/scripts/ci-scope.sh).
+  scope:
+    name: scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.CI_SCOPE }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
+
   build-bor:
-    if: github.event_name != 'pull_request' || github.base_ref != 'develop'
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -58,7 +75,8 @@ jobs:
           retention-days: 1
 
   build-heimdall-v2:
-    if: github.event_name != 'pull_request' || github.base_ref != 'develop'
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     permissions:
       contents: read
     runs-on: ubuntu-latest
