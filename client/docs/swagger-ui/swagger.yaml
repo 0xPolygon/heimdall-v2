@@ -3068,6 +3068,20 @@ paths:
 
                     operations.
                 description: List of event records within the time range.
+              latest_indexed_block_time:
+                type: string
+                format: int64
+                description: >-
+                  Unix time, in seconds, of the newest indexed block in the
+                  state this
+
+                  answer was read from. The records up to to_time are settled
+                  once it is
+
+                  after to_time; until then the list is empty. Zero when the
+                  answer came
+
+                  from the legacy record_time path, which has no index.
             description: >-
               RecordListWithTimeResponse is the response type for the
               GetRecordListWithTime
@@ -6911,6 +6925,14 @@ definitions:
 
             operations.
         description: List of event records within the time range.
+      latest_indexed_block_time:
+        type: string
+        format: int64
+        description: |-
+          Unix time, in seconds, of the newest indexed block in the state this
+          answer was read from. The records up to to_time are settled once it is
+          after to_time; until then the list is empty. Zero when the answer came
+          from the legacy record_time path, which has no index.
     description: >-
       RecordListWithTimeResponse is the response type for the
       GetRecordListWithTime

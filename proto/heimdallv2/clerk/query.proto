@@ -100,6 +100,11 @@ message RecordListWithTimeResponse {
   // List of event records within the time range.
   repeated EventRecord event_records = 1
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // Unix time, in seconds, of the newest indexed block in the state this
+  // answer was read from. The records up to to_time are settled once it is
+  // after to_time; until then the list is empty. Zero when the answer came
+  // from the legacy record_time path, which has no index.
+  int64 latest_indexed_block_time = 2 [ (amino.dont_omitempty) = true ];
 }
 
 // RecordSequenceRequest is the request type for the GetRecordSequence and

@@ -284,6 +284,7 @@ func (s *KeeperTestSuite) TestGetRecordListWithTime_Deterministic_HappyPath() {
 	require.NoError(err)
 	require.NotNil(resp)
 	require.NotEmpty(resp.EventRecords, "should return events when stability gate passes")
+	require.Equal(baseTime.Add(12*time.Second).Unix(), resp.LatestIndexedBlockTime)
 }
 
 // TestGetRecordListWithTime_Deterministic_UsesIndexedBlockTime verifies the
@@ -353,6 +354,7 @@ func (s *KeeperTestSuite) TestGetRecordListWithTime_Deterministic_StabilityGate(
 	require.NoError(err)
 	require.NotNil(resp)
 	require.Empty(resp.EventRecords, "stability gate: empty when latestIndexedTime <= cutoff")
+	require.Equal(cutoff.Unix(), resp.LatestIndexedBlockTime, "lets the caller tell an unsettled cutoff from an empty one")
 }
 
 // TestGetRecordListWithTime_Deterministic_NoEvents verifies empty response when
@@ -383,6 +385,7 @@ func (s *KeeperTestSuite) TestGetRecordListWithTime_Deterministic_NoEvents() {
 	require.NoError(err)
 	require.NotNil(resp)
 	require.Empty(resp.EventRecords, "no events in store means empty response")
+	require.Equal(baseTime.Add(2*time.Minute).Unix(), resp.LatestIndexedBlockTime, "a settled empty answer carries the indexed time")
 }
 
 // TestGetRecordListWithTime_Deterministic_HeightResolutionFails verifies that
@@ -458,6 +461,7 @@ func (s *KeeperTestSuite) TestGetRecordListWithTime_Deterministic_PreHFCutoffFal
 	require.NoError(err)
 	require.NotNil(resp)
 	require.Len(resp.EventRecords, 3, "pre-HF cutoff must fall back to legacy and return the producer's set, not empty")
+	require.Zero(resp.LatestIndexedBlockTime, "the legacy path has no index to report")
 }
 
 // TestGetRecordListWithTime_OffsetExceedsMax verifies the offset upper bound

@@ -207,7 +207,7 @@ func (q queryServer) recordListWithTimeDeterministic(ctx context.Context, reques
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if latestIndexedTime <= cutoffUnix {
-		return &types.RecordListWithTimeResponse{EventRecords: []types.EventRecord{}}, nil
+		return &types.RecordListWithTimeResponse{EventRecords: []types.EventRecord{}, LatestIndexedBlockTime: latestIndexedTime}, nil
 	}
 
 	height, err := q.k.GetBlockHeightByTime(ctx, cutoffUnix)
@@ -227,7 +227,7 @@ func (q queryServer) recordListWithTimeDeterministic(ctx context.Context, reques
 		return nil, err
 	}
 
-	return &types.RecordListWithTimeResponse{EventRecords: records}, nil
+	return &types.RecordListWithTimeResponse{EventRecords: records, LatestIndexedBlockTime: latestIndexedTime}, nil
 }
 
 func (q queryServer) GetRecordSequence(ctx context.Context, request *types.RecordSequenceRequest) (*types.RecordSequenceResponse, error) {
