@@ -59,10 +59,15 @@ test:
 .PHONY: test-coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	@go test ./... \
+	@# A pipeline exits with its last command's status: keep go test's for make.
+	@# The status file is per run, and a missing status fails the target. On a
+	@# failure the steps below don't run, so drop the partial profile here.
+	@st=$$(mktemp); { go test ./... \
 		-coverprofile=coverage.tmp \
 		-coverpkg=$(COVERAGE_PKGS) \
-		2>&1 | grep -v "coverage:.*of statements in"
+		2>&1; echo $$? > $$st; } | grep -v "coverage:.*of statements in"; \
+	status=$$(cat $$st); rm -f $$st; \
+	[ "$${status:-1}" = 0 ] || rm -f coverage.tmp; exit $${status:-1}
 	@echo "Filtering out generated files from coverage report..."
 	@grep -v "_mocks.go" coverage.tmp | grep -v "\.pb\.go" | grep -v "\.pb\.gw\.go" > coverage.out
 	@rm coverage.tmp
