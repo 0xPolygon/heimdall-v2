@@ -33,18 +33,15 @@ jobs:
           ref: ${{ matrix.ref }}
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
 
-      - uses: actions/cache@v6
+      # Restore only: develop's ci.yml `cache` job owns the entries.
+      - uses: ./.github/actions/restore-go-cache
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-govulncheck-${{ matrix.ref }}-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-govulncheck-${{ matrix.ref }}-
-            ${{ runner.os }}-govulncheck-
+          go-version: ${{ steps.go.outputs.go-version }}
 
       - name: Run govulncheck
         run: make vulncheck
