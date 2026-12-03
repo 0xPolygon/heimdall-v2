@@ -77,9 +77,8 @@ func readGenesisChainID(path string) (string, error) {
 }
 
 // scanChainID returns the first top-level chain_id of a genesis document. The values before it
-// are skipped byte by byte, never decoded or kept, so memory stays constant whatever their size.
-// It checks only the structure it walks; the full document is decoded and validated later at
-// startup anyway.
+// are validated byte by byte but never decoded or kept, so memory stays constant whatever their
+// size. Like the SDK parser, it stops at chain_id and doesn't read the rest.
 func scanChainID(r io.Reader) (string, error) {
 	s := &jsonScanner{r: r, buf: make([]byte, 1<<20)}
 	b, err := s.nextToken()
@@ -90,8 +89,8 @@ func scanChainID(r io.Reader) (string, error) {
 		return "", errors.New("genesis is not a JSON object")
 	}
 
-	for {
-		key, err := s.nextKey()
+	for first := true; ; first = false {
+		key, err := s.nextKey(first)
 		if err != nil {
 			return "", err
 		}
@@ -111,8 +110,16 @@ type jsonScanner struct {
 	err      error
 }
 
+// maxEmptyReads matches bufio's limit on a reader that keeps returning 0, nil.
+const maxEmptyReads = 100
+
+// fill refills the buffer; once a read has failed, it keeps failing.
 func (s *jsonScanner) fill() bool {
-	for s.err == nil {
+	for i := 0; s.err == nil; i++ {
+		if i == maxEmptyReads {
+			s.err = io.ErrNoProgress
+			break
+		}
 		n, err := s.r.Read(s.buf)
 		s.pos, s.end, s.err = 0, n, err
 		if n > 0 {
@@ -149,20 +156,10 @@ func isJSONSpace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
-// nextKey reads the next object key and its colon.
-func (s *jsonScanner) nextKey() (string, error) {
-	b, err := s.nextToken()
-	if b == ',' {
-		b, err = s.nextToken()
-	}
-	if err != nil {
+// nextKey reads the next object key, the comma before it unless it is the first, and its colon.
+func (s *jsonScanner) nextKey(first bool) (string, error) {
+	if err := s.keyStart(first); err != nil {
 		return "", err
-	}
-	if b == '}' {
-		return "", errors.New("missing chain_id in genesis file")
-	}
-	if b != '"' {
-		return "", fmt.Errorf("expected a key in the genesis object, got %q", b)
 	}
 
 	key, err := s.decodeString()
@@ -175,6 +172,32 @@ func (s *jsonScanner) nextKey() (string, error) {
 
 	return key, nil
 }
+
+// keyStart consumes everything up to and including the opening quote of the next key.
+func (s *jsonScanner) keyStart(first bool) error {
+	b, err := s.nextToken()
+	if err != nil {
+		return err
+	}
+	if b == '}' {
+		return errMissingChainID
+	}
+	if !first {
+		if b != ',' {
+			return fmt.Errorf("expected ',' between genesis keys, got %q", b)
+		}
+		if b, err = s.nextToken(); err != nil {
+			return err
+		}
+	}
+	if b != '"' {
+		return fmt.Errorf("expected a key in the genesis object, got %q", b)
+	}
+
+	return nil
+}
+
+var errMissingChainID = errors.New("missing chain_id in genesis file")
 
 func (s *jsonScanner) stringValue() (string, error) {
 	if b, err := s.nextToken(); err != nil || b != '"' {
@@ -201,103 +224,23 @@ func (s *jsonScanner) decodeString() (string, error) {
 			escaped = true
 		case b == '"':
 			var str string
-			return str, json.Unmarshal(raw, &str)
+			err := json.Unmarshal(raw, &str)
+			return str, err
 		}
 	}
 }
 
 func (s *jsonScanner) skipValue() error {
-	b, err := s.nextToken()
-	if err != nil {
-		return err
-	}
-
-	var st skipState
-	switch b {
-	case '"':
-		st.inString = true
-	case '{', '[':
-		st.depth = 1
-	default:
-		return s.skipScalar()
-	}
-
+	v := valueSkipper{state: stValue}
 	for {
 		if s.pos == s.end && !s.fill() {
 			_, err := s.next()
 			return err
 		}
-		n, done := st.advance(s.buf[s.pos:s.end])
+		n, done, err := v.advance(s.buf[s.pos:s.end])
 		s.pos += n
-		if done {
-			return nil
-		}
-	}
-}
-
-// skipState tracks a string, object or array being skipped across buffer refills.
-type skipState struct {
-	depth             int
-	inString, escaped bool
-}
-
-// advance consumes chunk until the value ends, returning the bytes used and whether it ended.
-func (st *skipState) advance(chunk []byte) (int, bool) {
-	for i, c := range chunk {
-		var closed bool
-		if st.inString {
-			closed = st.stringByte(c) && st.depth == 0
-		} else {
-			closed = st.structureByte(c)
-		}
-		if closed {
-			return i + 1, true
-		}
-	}
-
-	return len(chunk), false
-}
-
-// stringByte reports whether c closes the current string.
-func (st *skipState) stringByte(c byte) bool {
-	switch {
-	case st.escaped:
-		st.escaped = false
-	case c == '\\':
-		st.escaped = true
-	case c == '"':
-		st.inString = false
-		return true
-	}
-
-	return false
-}
-
-// structureByte reports whether c closes the outermost object or array.
-func (st *skipState) structureByte(c byte) bool {
-	switch c {
-	case '"':
-		st.inString = true
-	case '{', '[':
-		st.depth++
-	case '}', ']':
-		st.depth--
-		return st.depth == 0
-	}
-
-	return false
-}
-
-// skipScalar passes the rest of a number, true, false or null, leaving its delimiter unread.
-func (s *jsonScanner) skipScalar() error {
-	for {
-		b, err := s.next()
-		if err != nil {
+		if err != nil || done {
 			return err
-		}
-		if b == ',' || b == '}' || b == ']' || isJSONSpace(b) {
-			s.pos--
-			return nil
 		}
 	}
 }
