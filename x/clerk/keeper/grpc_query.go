@@ -207,7 +207,7 @@ func (q queryServer) recordListWithTimeDeterministic(ctx context.Context, reques
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if latestIndexedTime <= cutoffUnix {
-		return &types.RecordListWithTimeResponse{EventRecords: []types.EventRecord{}, LatestIndexedBlockTime: latestIndexedTime}, nil
+		return &types.RecordListWithTimeResponse{EventRecords: []types.EventRecord{}}, nil
 	}
 
 	height, err := q.k.GetBlockHeightByTime(ctx, cutoffUnix)
@@ -227,7 +227,29 @@ func (q queryServer) recordListWithTimeDeterministic(ctx context.Context, reques
 		return nil, err
 	}
 
-	return &types.RecordListWithTimeResponse{EventRecords: records, LatestIndexedBlockTime: latestIndexedTime}, nil
+	return &types.RecordListWithTimeResponse{EventRecords: records}, nil
+}
+
+// GetLatestIndexedBlockTime returns the time GetRecordListWithTime's stability
+// gate compares to_time against, so a caller can tell an unsettled cutoff
+// from a settled one with no records. Committed state only moves forward, so
+// a time past the cutoff here means a later GetRecordListWithTime on the same
+// node is settled.
+func (q queryServer) GetLatestIndexedBlockTime(ctx context.Context, _ *types.LatestIndexedBlockTimeRequest) (*types.LatestIndexedBlockTimeResponse, error) {
+	var err error
+	startTime := time.Now()
+	defer recordClerkQueryMetric(api.GetLatestIndexedBlockTimeMethod, startTime, &err)
+
+	blockTime, err := q.k.GetLatestIndexedBlockTime(ctx)
+	if errors.Is(err, ErrNoBlockFound) {
+		// Nothing indexed yet; zero tells the caller there is no settled cutoff.
+		return &types.LatestIndexedBlockTimeResponse{}, nil
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &types.LatestIndexedBlockTimeResponse{BlockTime: blockTime}, nil
 }
 
 func (q queryServer) GetRecordSequence(ctx context.Context, request *types.RecordSequenceRequest) (*types.RecordSequenceResponse, error) {

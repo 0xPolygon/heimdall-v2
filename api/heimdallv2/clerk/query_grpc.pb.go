@@ -19,13 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Query_GetRecordCount_FullMethodName        = "/heimdallv2.clerk.Query/GetRecordCount"
-	Query_GetRecordList_FullMethodName         = "/heimdallv2.clerk.Query/GetRecordList"
-	Query_GetLatestRecordId_FullMethodName     = "/heimdallv2.clerk.Query/GetLatestRecordId"
-	Query_GetRecordById_FullMethodName         = "/heimdallv2.clerk.Query/GetRecordById"
-	Query_GetRecordListWithTime_FullMethodName = "/heimdallv2.clerk.Query/GetRecordListWithTime"
-	Query_GetRecordSequence_FullMethodName     = "/heimdallv2.clerk.Query/GetRecordSequence"
-	Query_IsClerkTxOld_FullMethodName          = "/heimdallv2.clerk.Query/IsClerkTxOld"
+	Query_GetRecordCount_FullMethodName            = "/heimdallv2.clerk.Query/GetRecordCount"
+	Query_GetRecordList_FullMethodName             = "/heimdallv2.clerk.Query/GetRecordList"
+	Query_GetLatestRecordId_FullMethodName         = "/heimdallv2.clerk.Query/GetLatestRecordId"
+	Query_GetRecordById_FullMethodName             = "/heimdallv2.clerk.Query/GetRecordById"
+	Query_GetRecordListWithTime_FullMethodName     = "/heimdallv2.clerk.Query/GetRecordListWithTime"
+	Query_GetLatestIndexedBlockTime_FullMethodName = "/heimdallv2.clerk.Query/GetLatestIndexedBlockTime"
+	Query_GetRecordSequence_FullMethodName         = "/heimdallv2.clerk.Query/GetRecordSequence"
+	Query_IsClerkTxOld_FullMethodName              = "/heimdallv2.clerk.Query/IsClerkTxOld"
 )
 
 // QueryClient is the client API for Query service.
@@ -42,6 +43,9 @@ type QueryClient interface {
 	GetRecordById(ctx context.Context, in *RecordRequest, opts ...grpc.CallOption) (*RecordResponse, error)
 	// GetRecordListWithTime queries event records within a time range.
 	GetRecordListWithTime(ctx context.Context, in *RecordListWithTimeRequest, opts ...grpc.CallOption) (*RecordListWithTimeResponse, error)
+	// GetLatestIndexedBlockTime queries the time of the newest indexed block,
+	// which GetRecordListWithTime compares to_time against.
+	GetLatestIndexedBlockTime(ctx context.Context, in *LatestIndexedBlockTimeRequest, opts ...grpc.CallOption) (*LatestIndexedBlockTimeResponse, error)
 	// GetRecordSequence queries the sequence number for a specific event record.
 	GetRecordSequence(ctx context.Context, in *RecordSequenceRequest, opts ...grpc.CallOption) (*RecordSequenceResponse, error)
 	// IsClerkTxOld checks if a clerk transaction has already been submitted.
@@ -101,6 +105,15 @@ func (c *queryClient) GetRecordListWithTime(ctx context.Context, in *RecordListW
 	return out, nil
 }
 
+func (c *queryClient) GetLatestIndexedBlockTime(ctx context.Context, in *LatestIndexedBlockTimeRequest, opts ...grpc.CallOption) (*LatestIndexedBlockTimeResponse, error) {
+	out := new(LatestIndexedBlockTimeResponse)
+	err := c.cc.Invoke(ctx, Query_GetLatestIndexedBlockTime_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) GetRecordSequence(ctx context.Context, in *RecordSequenceRequest, opts ...grpc.CallOption) (*RecordSequenceResponse, error) {
 	out := new(RecordSequenceResponse)
 	err := c.cc.Invoke(ctx, Query_GetRecordSequence_FullMethodName, in, out, opts...)
@@ -133,6 +146,9 @@ type QueryServer interface {
 	GetRecordById(context.Context, *RecordRequest) (*RecordResponse, error)
 	// GetRecordListWithTime queries event records within a time range.
 	GetRecordListWithTime(context.Context, *RecordListWithTimeRequest) (*RecordListWithTimeResponse, error)
+	// GetLatestIndexedBlockTime queries the time of the newest indexed block,
+	// which GetRecordListWithTime compares to_time against.
+	GetLatestIndexedBlockTime(context.Context, *LatestIndexedBlockTimeRequest) (*LatestIndexedBlockTimeResponse, error)
 	// GetRecordSequence queries the sequence number for a specific event record.
 	GetRecordSequence(context.Context, *RecordSequenceRequest) (*RecordSequenceResponse, error)
 	// IsClerkTxOld checks if a clerk transaction has already been submitted.
@@ -158,6 +174,9 @@ func (UnimplementedQueryServer) GetRecordById(context.Context, *RecordRequest) (
 }
 func (UnimplementedQueryServer) GetRecordListWithTime(context.Context, *RecordListWithTimeRequest) (*RecordListWithTimeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRecordListWithTime not implemented")
+}
+func (UnimplementedQueryServer) GetLatestIndexedBlockTime(context.Context, *LatestIndexedBlockTimeRequest) (*LatestIndexedBlockTimeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetLatestIndexedBlockTime not implemented")
 }
 func (UnimplementedQueryServer) GetRecordSequence(context.Context, *RecordSequenceRequest) (*RecordSequenceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRecordSequence not implemented")
@@ -268,6 +287,24 @@ func _Query_GetRecordListWithTime_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_GetLatestIndexedBlockTime_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LatestIndexedBlockTimeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GetLatestIndexedBlockTime(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_GetLatestIndexedBlockTime_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GetLatestIndexedBlockTime(ctx, req.(*LatestIndexedBlockTimeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_GetRecordSequence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecordSequenceRequest)
 	if err := dec(in); err != nil {
@@ -330,6 +367,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRecordListWithTime",
 			Handler:    _Query_GetRecordListWithTime_Handler,
+		},
+		{
+			MethodName: "GetLatestIndexedBlockTime",
+			Handler:    _Query_GetLatestIndexedBlockTime_Handler,
 		},
 		{
 			MethodName: "GetRecordSequence",

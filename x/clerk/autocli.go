@@ -64,6 +64,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					Short:     "Query the latest record id from L1.",
 				},
 				{
+					RpcMethod: "GetLatestIndexedBlockTime",
+					Use:       "latest-indexed-block-time",
+					Short:     "Query the time of the newest block indexed for time-range record queries.",
+				},
+				{
 					RpcMethod: "GetRecordCount",
 					Use:       "record-count",
 					Short:     "Query the total number of event records.",
