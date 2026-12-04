@@ -526,3 +526,13 @@ func (s *KeeperTestSuite) TestGetLatestIndexedBlockTime() {
 	require.Empty(records(latest), "a to_time at the reported time isn't settled yet")
 	require.Len(records(latest.Add(-time.Second)), 1, "an earlier to_time is settled")
 }
+
+func (s *KeeperTestSuite) TestGetLatestIndexedBlockTime_UnreadableIndex() {
+	require := s.Require()
+
+	// A key the (blockTime, height) codec can't decode makes the index unreadable.
+	s.ctx.KVStore(s.storeKey).Set(append(types.BlockTimeReverseIndexKeyPrefix.Bytes(), 0x01), []byte{0x01})
+
+	_, err := clerkKeeper.NewQueryServer(&s.keeper).GetLatestIndexedBlockTime(s.ctx, &types.LatestIndexedBlockTimeRequest{})
+	require.Equal(codes.Internal, status.Code(err))
+}

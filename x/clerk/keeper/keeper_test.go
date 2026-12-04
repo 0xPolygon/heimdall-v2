@@ -43,6 +43,7 @@ type KeeperTestSuite struct {
 	sideMsgCfg     sidetxs.SideTxConfigurator
 	queryClient    types.QueryClient
 	contractCaller mocks.IContractCaller
+	storeKey       *storetypes.KVStoreKey
 }
 
 func TestKeeperTestSuite(t *testing.T) {
@@ -52,6 +53,7 @@ func TestKeeperTestSuite(t *testing.T) {
 
 func (s *KeeperTestSuite) SetupTest() {
 	key := storetypes.NewKVStoreKey(types.StoreKey)
+	s.storeKey = key
 	storeService := runtime.NewKVStoreService(key)
 	testCtx := cosmostestutil.DefaultContextWithDB(s.T(), key, storetypes.NewTransientStoreKey("transient_test"))
 	ctx := testCtx.Ctx.WithBlockHeader(cmtproto.Header{Time: cmttime.Now()})
