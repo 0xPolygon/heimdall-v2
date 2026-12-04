@@ -479,3 +479,60 @@ func (s *KeeperTestSuite) TestGetRecordListWithTime_OffsetExceedsMax() {
 	require.Nil(resp)
 	require.Equal(codes.InvalidArgument, status.Code(err))
 }
+
+// TestGetLatestIndexedBlockTime checks that the reported time is the one the
+// stability gate uses: GetRecordListWithTime is unsettled for a to_time at
+// that time and settled for an earlier one.
+func (s *KeeperTestSuite) TestGetLatestIndexedBlockTime() {
+	ctx, ck := s.ctx, s.keeper
+	require := s.Require()
+	defer enableVisibilityTimeForTest(s, 1)()
+
+	qs := clerkKeeper.NewQueryServer(&ck)
+
+	resp, err := qs.GetLatestIndexedBlockTime(ctx, &types.LatestIndexedBlockTimeRequest{})
+	require.NoError(err)
+	require.Zero(resp.BlockTime, "empty index")
+
+	baseTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	rec := types.NewEventRecord(TxHash1, 1, 1, Address1, make([]byte, 1), "1", baseTime.Add(time.Second))
+	require.NoError(ck.SetEventRecord(ctx, rec))
+	require.NoError(ck.VisibilityHeightByID.Set(ctx, 1, 101))
+
+	for i := int64(0); i < 3; i++ {
+		h := 100 + i
+		ctx = ctx.WithBlockHeight(h).WithBlockHeader(cmtproto.Header{Time: baseTime.Add(time.Duration(i*3) * time.Second), Height: h})
+		require.NoError(ck.StoreBlockTime(ctx))
+	}
+
+	ctx = ctx.WithBlockHeight(10000).WithBlockHeader(cmtproto.Header{Height: 10000})
+
+	resp, err = qs.GetLatestIndexedBlockTime(ctx, &types.LatestIndexedBlockTimeRequest{})
+	require.NoError(err)
+	latest := baseTime.Add(6 * time.Second)
+	require.Equal(latest.Unix(), resp.BlockTime)
+
+	records := func(toTime time.Time) []types.EventRecord {
+		r, err := qs.GetRecordListWithTime(ctx, &types.RecordListWithTimeRequest{
+			FromId:     1,
+			ToTime:     toTime,
+			Pagination: query.PageRequest{Limit: 10, Key: []byte{0x00}},
+		})
+		require.NoError(err)
+		return r.EventRecords
+	}
+
+	require.Empty(records(latest), "a to_time at the reported time isn't settled yet")
+	require.Len(records(latest.Add(-time.Second)), 1, "an earlier to_time is settled")
+}
+
+func (s *KeeperTestSuite) TestGetLatestIndexedBlockTime_UnreadableIndex() {
+	require := s.Require()
+
+	// A key the (blockTime, height) codec can't decode makes the index unreadable.
+	s.ctx.KVStore(s.storeKey).Set(append(types.BlockTimeReverseIndexKeyPrefix.Bytes(), 0x01), []byte{0x01})
+
+	_, err := clerkKeeper.NewQueryServer(&s.keeper).GetLatestIndexedBlockTime(s.ctx, &types.LatestIndexedBlockTimeRequest{})
+	require.Equal(codes.Internal, status.Code(err))
+}
