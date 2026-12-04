@@ -243,7 +243,7 @@ func (q queryServer) GetLatestIndexedBlockTime(ctx context.Context, _ *types.Lat
 	blockTime, err := q.k.GetLatestIndexedBlockTime(ctx)
 	if errors.Is(err, ErrNoBlockFound) {
 		// Nothing indexed yet; zero tells the caller there is no settled cutoff.
-		return &types.LatestIndexedBlockTimeResponse{}, nil
+		blockTime, err = 0, nil
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
