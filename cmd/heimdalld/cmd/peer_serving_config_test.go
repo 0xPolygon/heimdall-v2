@@ -40,6 +40,8 @@ func TestPeerServingPackagedBursts(t *testing.T) {
 			ctx.Viper.SetConfigFile(filepath.Join("..", "..", "..", "packaging", "templates", "config", network, "config.toml"))
 			require.NoError(t, ctx.Viper.ReadInConfig())
 			cfg := peerServingConfig(ctx)
+			require.True(t, ctx.Viper.InConfig("peer-serving-byte-burst"))
+			require.True(t, ctx.Viper.InConfig("peer-serving-peer-byte-burst"))
 			require.Equal(t, peerpolicy.DefaultConfig().BurstBytes, cfg.BurstBytes)
 			require.Equal(t, peerpolicy.DefaultConfig().PeerBurstBytes, cfg.PeerBurstBytes)
 			require.NoError(t, installPeerServing(cmd, ctx, prometheus.NewRegistry()))
