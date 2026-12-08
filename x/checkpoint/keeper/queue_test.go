@@ -24,13 +24,16 @@ func signaturesOf(signers ...byte) types.CheckpointSignatures {
 	var signatures types.CheckpointSignatures
 	for _, signer := range signers {
 		signatures.Signatures = append(signatures.Signatures, types.CheckpointSignature{
-			ValidatorAddress: []byte{signer},
+			ValidatorAddress: common.BytesToAddress([]byte{signer}).Bytes(),
 			Signature:        []byte{signer, signer},
 		})
 	}
 
 	return signatures
 }
+
+// postForkHeight is a height after stakingForkHeight where checkpoints are signed ahead.
+const postForkHeight = 100
 
 // signAhead brings the keeper to where Ethereum has accepted a checkpoint signed since the fork,
 // and returns that checkpoint. From there checkpoints are signed ahead of it.
@@ -43,7 +46,7 @@ func (e *stakingEnv) signAhead() types.Checkpoint {
 	// checkpoints are signed ahead only from the fork
 	e.s.ctx = e.s.ctx.WithBlockHeight(stakingForkHeight - 1)
 	req.NoError(e.s.checkpointKeeper.FlushCheckpointBuffer(e.s.ctx))
-	e.s.ctx = e.s.ctx.WithBlockHeight(100)
+	e.s.ctx = e.s.ctx.WithBlockHeight(postForkHeight)
 	req.NoError(e.s.checkpointKeeper.SetCheckpointBuffer(e.s.ctx, first))
 	req.NoError(e.ackAs(first, 1))
 	req.Equal(1, e.rotations, "until Ethereum has accepted one, the proposer changes at the ack")
@@ -185,10 +188,10 @@ func (s *KeeperTestSuite) TestSigningAheadIsBounded() {
 
 	// with that many waiting for Ethereum, no more are proposed, voted for or signed
 	blocked := proposal(testutil.GenRandCheckpoint(tip.EndBlock+1, 399, tip.Id+1))
-	_, err := s.msgServer.Checkpoint(s.ctx.WithBlockHeight(100), blocked)
+	_, err := s.msgServer.Checkpoint(s.ctx.WithBlockHeight(postForkHeight), blocked)
 	req.ErrorIs(err, types.ErrNoAck)
 	req.ErrorContains(err, "wait for Ethereum")
-	req.Equal(sidetxs.Vote_VOTE_NO, s.sideHandler(s.ctx.WithBlockHeight(100), blocked))
+	req.Equal(sidetxs.Vote_VOTE_NO, s.sideHandler(s.ctx.WithBlockHeight(postForkHeight), blocked))
 	req.ErrorContains(env.sign(nextCheckpoint(tip), 100), "wait for Ethereum")
 	req.Len(env.signedCheckpoints(), maxWaiting)
 
@@ -424,4 +427,45 @@ func (s *KeeperTestSuite) TestSigningAheadStoreFailures() {
 	s.store.failWrites = nil
 	req.NoError(env.ackWaiting(a))
 	req.Equal(b.RootHash, env.buffered().RootHash)
+}
+
+// A chain exported while checkpoints wait for Ethereum carries on from where it was once imported:
+// the same checkpoints wait in the same order with their signatures, the next one continues the
+// last one signed, and Ethereum's next ack still accepts the oldest.
+func (s *KeeperTestSuite) TestSigningAheadSurvivesExportAndImport() {
+	req := s.Require()
+	env := s.setupStaking()
+	first := env.signAhead()
+	a := nextCheckpoint(first)
+	b := nextCheckpoint(a)
+	env.lists[19], env.lists[29] = stakeListWith(2), stakeListWith(3)
+	req.NoError(s.checkpointKeeper.SetCheckpointSignatures(s.ctx, signaturesOf(1, 2)))
+	req.NoError(env.sign(a, 20))
+	req.NoError(s.checkpointKeeper.SetCheckpointSignatures(s.ctx, signaturesOf(3)))
+	req.NoError(env.sign(b, 30))
+	waiting := env.signedCheckpoints()
+
+	exported := s.checkpointKeeper.ExportGenesis(s.ctx)
+
+	s.SetupTest()
+	env = s.setupStaking()
+	s.ctx = s.ctx.WithBlockHeight(postForkHeight)
+	s.checkpointKeeper.InitGenesis(s.ctx, exported)
+
+	req.Equal(waiting, env.signedCheckpoints())
+	req.Equal(a.RootHash, env.buffered().RootHash, "the oldest is what Ethereum is to accept next")
+	_, err := s.checkpointKeeper.SignedByEthereumMajority(s.ctx, types.CheckpointSignatures{})
+	req.NoError(err)
+	req.True(waiting[1].StakeList.Equal(*env.weighedWith), "the next is weighed with the list of the last one signed")
+
+	// the next continues the last one signed, not the last one accepted
+	req.Error(env.sign(nextCheckpoint(first), 40))
+	env.lists[39] = stakeListWith(4)
+	req.NoError(env.sign(nextCheckpoint(b), 40))
+	req.Len(env.signedCheckpoints(), 3)
+
+	req.Error(env.ackAs(b, first.Id+1), "Ethereum accepts them in order")
+	req.NoError(env.ackAs(a, first.Id+1))
+	req.Equal(b.RootHash, env.buffered().RootHash)
+	req.Len(env.signedCheckpoints(), 2)
 }
