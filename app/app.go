@@ -371,6 +371,19 @@ func NewHeimdallApp(
 	// HV2: stake and checkpoint keepers are circularly dependent. This workaround solves it
 	app.StakeKeeper.SetCheckpointKeeper(app.CheckpointKeeper)
 
+	// The checkpoint signer reads the last stored milestone to refuse a checkpoint
+	// over bor blocks that no milestone has finalized. The milestone keeper is built
+	// after the checkpoint keeper, so it is injected here.
+	app.CheckpointKeeper.SetMilestoneKeeper(&app.MilestoneKeeper)
+
+	// Fail loudly at boot if the finality guard was left unwired. The guard in the
+	// checkpoint side handler silently allows every checkpoint when the milestone
+	// keeper is nil, so a future refactor that drops the wiring above must not ship
+	// unnoticed.
+	if !app.CheckpointKeeper.MilestoneKeeperWired() {
+		panic("checkpoint keeper is missing its milestone keeper: the finality guard would be disabled")
+	}
+
 	app.ModuleManager = module.NewManager(
 		auth.NewAppModule(appCodec, app.AccountKeeper, nil, app.GetSubspace(authtypes.ModuleName)),
 		bank.NewAppModule(appCodec, app.BankKeeper, app.AccountKeeper, app.GetSubspace(banktypes.ModuleName)),
