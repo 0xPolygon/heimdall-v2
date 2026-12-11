@@ -54,7 +54,7 @@ jobs:
           restore-keys: ${{ runner.os }}-diffguard-
 
       - name: Restore mutation results
-        id: mutation-cache
+        if: github.run_attempt == 1
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/diffguard-mutations
@@ -96,7 +96,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/diffguard-mutations
-          key: ${{ steps.mutation-cache.outputs.cache-primary-key }}
+          key: ${{ runner.os }}-diffguard-mutations-v1-${{ hashFiles('**/go.sum', '**/testdata/**', 'client/docs/swagger-ui/**') }}-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload JSON report
         # The text report above contains mutation results; this second run is
