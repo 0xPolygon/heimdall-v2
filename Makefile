@@ -15,7 +15,7 @@ GOVULNCHECK_VERSION ?= v1.4.0
 # Fetch git latest tag
 LATEST_GIT_TAG:=$(shell git describe --tags $(git rev-list --tags --max-count=1))
 VERSION := $(shell git describe --tags | sed 's/^v//')
-CMT_VERSION := $(shell go list -m github.com/cometbft/cometbft | awk '{print $$2}')
+CMT_VERSION := $(shell go list -m github.com/cometbft/cometbft | sed 's:.* ::')
 COSMOS_VERSION := $(shell go list -m github.com/cosmos/cosmos-sdk | sed 's:.* ::')
 COMMIT := $(shell git log -1 --format='%H')
 

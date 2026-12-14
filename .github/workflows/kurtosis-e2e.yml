@@ -77,13 +77,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
-    # kurtosis-pos's Ethereum L1 stack requests up to 3 cores for its execution
-    # client (src/config/input_parser.star el_max_cpu); the standard 2-vCPU
-    # runner rejects that outright ("range of CPUs is from 0.01 to 2.00").
-    # ubuntu-latest-8-cores is a GitHub-hosted larger runner scoped to
-    # kurtosis-pos's own runner group, not this private fork; use the
-    # self-hosted runner DevOps provisions for this repo instead.
-    runs-on: ubuntu24.04-16core-64GB-600SSD-heimdalv2
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.
     # Trusted runs use OIDC only while preparing public dependency images.
@@ -245,7 +239,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
-    runs-on: ubuntu24.04-16core-64GB-600SSD-heimdalv2
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # GitHub withholds OIDC and repository secrets from fork pull_request runs.
     # Trusted runs use OIDC only while preparing public dependency images.

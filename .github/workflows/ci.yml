@@ -42,12 +42,7 @@ jobs:
         run: make lint-deps
 
       - name: 'Run linter'
-        # This private fork has no 'develop' branch -- it's reseeded as a single
-        # branch (main) from an upstream release tag per incident. Diff against
-        # main (the reseeded baseline) instead, so lint only scores this PR's
-        # actual changes rather than falling back to a full-repo lint when
-        # 'origin/develop' fails to resolve.
-        run: make lint NEW_FROM_REV=origin/main
+        run: make lint NEW_FROM_REV=origin/develop
 
   test:
     name: test
