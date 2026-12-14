@@ -48,6 +48,13 @@ func (p *pool) hasCapacity(memory uint64, family servebudget.Family, now time.Du
 	return p.memory+memory <= p.memoryCap && p.inflight < p.inflightCap && p.work.available(now) >= 1 && work.available(now) >= 1
 }
 
+func (p *pool) hasCatchupHeadroom(memory uint64, now time.Duration) bool {
+	return p.memory+memory <= p.memoryCap-p.memoryCap/peersPerPool &&
+		p.inflight < p.inflightCap-p.inflightCap/peersPerPool &&
+		p.work.available(now) >= 1+p.work.capacity/peersPerPool &&
+		p.familyWork[0].available(now) >= 1+p.familyWork[0].capacity/peersPerPool
+}
+
 func stateFamily(family servebudget.Family) bool {
 	return family == servebudget.Snapshot || family == servebudget.Chunk
 }

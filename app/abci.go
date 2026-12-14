@@ -363,29 +363,29 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 		// because a checkpoint YES changes nonRpVoteExt and its final bytes are bound into
 		// NonRpExtensionHash. ctx is the clean (pre-loop) deadline context.
 		txs := req.Txs[1:]
-		milestoneProp := app.buildMilestoneProposition(ctx, req.Height, budgetActive, app.hasSideTxs(txs), deadline, startTime, logger)
+		inputs := app.sideTxInputs(txs)
+		milestoneProp := app.buildMilestoneProposition(ctx, req.Height, budgetActive, inputs.count > 0, deadline, startTime, logger)
 		if budgetActive {
 			// Budget already used when side-tx work starts (mostly Bor RPC for the proposition).
 			metrics.RecordExtendVoteElapsed("post_milestone", startTime)
 		}
 
-		// Prefetch L1 receipts in a single batch RPC call to warm the cache. Under the budget the
-		// prefetch ends at startTime+prefetchReceiptsTimeout, as when it ran first: side handlers
-		// always keep the time after that, even when the proposition used its whole share. Skip it
-		// when that point has passed.
-		if !budgetActive {
-			app.prefetchReceipts(ctx, txs, logger)
-		} else if prefetchEnd := startTime.Add(prefetchReceiptsTimeout); time.Now().Before(prefetchEnd) {
-			pCtx, pCancel := context.WithDeadline(ctx.Context(), prefetchEnd)
-			app.prefetchReceipts(ctx.WithContext(pCtx), txs, logger)
-			pCancel()
+		// Side-tx work (prefetch included) ends at sideTxDeadline, well before the budget, so the
+		// precommit leaves in time even when L1 is slow.
+		if budgetActive && extendVoteCaller != nil {
+			app.pruneVoteReadRetries(ctx, extendVoteCaller)
+			app.refreshPendingAck(ctx, extendVoteCaller)
 		}
+		sideCtx, sideTxDeadline, sideCancel := app.prepareSideTxWork(ctx, inputs, budgetActive, milestoneProp != nil, startTime, deadline, logger)
+		defer sideCancel()
+
+		skippedAfterWindow := 0
 
 		// decode txs and execute side txs
 		for _, rawTx := range txs {
 			if budgetActive {
 				metrics.RecordExtendVoteElapsed("side_tx_loop", startTime)
-				if !time.Now().Before(deadline) {
+				if !time.Now().Before(sideTxDeadline.Add(sideTxAfterWindow)) {
 					metrics.RecordExtendVoteBudgetExhausted("side_tx_loop")
 					logger.Warn("extend vote budget exhausted, returning partial response",
 						"processed_side_handlers", len(sideTxRes),
@@ -394,7 +394,7 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 				}
 			}
 			// create a cache wrapped context for stateless execution
-			ctx, _ = app.cacheTxContext(ctx)
+			sideCtx, _ = app.cacheTxContext(sideCtx)
 			tx, err := app.TxDecode(rawTx)
 			if err != nil {
 				// This tx comes from a block that has already been pre-voted by >2/3 of the voting power, so this should never happen
@@ -413,7 +413,16 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 				}
 
 				// execute the side handler to collect the votes from the validators
-				res := sideHandler(ctx, msg)
+				res := sideHandler(sideCtx, msg)
+
+				// The window closed while this handler waited on L1: its NO may only mean "too
+				// slow", so leave the tx unvoted instead of voting against it, and go on with the
+				// next txs (those already in the receipt store still get their vote). A YES stays.
+				if budgetActive && res != sidetxs.Vote_VOTE_YES && sideCtx.Context().Err() != nil {
+					metrics.RecordExtendVoteBudgetExhausted("side_tx_window")
+					skippedAfterWindow++
+					continue
+				}
 
 				if res == sidetxs.Vote_VOTE_YES && checkpointTypes.IsCheckpointMsg(msg) {
 					checkpointMsg, ok := msg.(*checkpointTypes.MsgCheckpoint)
@@ -444,6 +453,14 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 			}
 		}
 
+		if skippedAfterWindow > 0 {
+			metrics.RecordExtendVoteBudgetExhausted("side_tx_loop")
+			logger.Warn("extend vote budget exhausted, returning partial response",
+				"unvoted_side_handlers", skippedAfterWindow,
+				"processed_side_handlers", len(sideTxRes),
+				"elapsed", time.Since(startTime))
+		}
+
 		vt := sidetxs.VoteExtension{
 			NonRpExtensionHash:   nonRpExtensionHash(req.Height, nonRpVoteExt),
 			BlockHash:            voteExtensionBlockHash(req.Height, req.Hash),
@@ -471,31 +488,14 @@ func (app *HeimdallApp) ExtendVoteHandler() sdk.ExtendVoteHandler {
 	}
 }
 
-// hasSideTxs reports whether any tx carries a message with a side handler, i.e. a message that
-// gets a vote in this ExtendVote. Other txs (for example bank sends) do not need reserved time.
-func (app *HeimdallApp) hasSideTxs(txs [][]byte) bool {
-	for _, rawTx := range txs {
-		tx, err := app.TxDecode(rawTx)
-		if err != nil {
-			continue
-		}
-		for _, msg := range tx.GetMsgs() {
-			if app.sideTxCfg.GetSideHandler(msg) != nil {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // buildMilestoneProposition generates and locally validates this validator's milestone
 // proposition for the vote at height. It returns nil when there is nothing to propose,
 // generation fails, the proposition is invalid, or the ExtendVote budget is already spent.
 // It never fails the vote: a validator still takes part in consensus without a proposition.
 //
-// When side txs wait for votes, the proposition may use only half of the ExtendVote budget, so a
-// slow Bor cannot leave them with no vote. Mainnet generation takes a few milliseconds. With no
-// side txs it keeps the whole budget.
+// When side txs wait for votes, the proposition stops at milestoneWithSideTxsBudget (half of
+// the budget), so a slow Bor cannot leave them with no vote. Mainnet generation takes a few
+// milliseconds. With no side txs it keeps the whole budget.
 func (app *HeimdallApp) buildMilestoneProposition(ctx sdk.Context, height int64, budgetActive, hasSideTxs bool, deadline, startTime time.Time, logger log.Logger) *milestoneTypes.MilestoneProposition {
 	if budgetActive {
 		metrics.RecordExtendVoteElapsed("pre_milestone", startTime)
@@ -515,7 +515,7 @@ func (app *HeimdallApp) buildMilestoneProposition(ctx sdk.Context, height int64,
 	milestoneCtx := ctx.WithBlockHeight(height)
 	if budgetActive && hasSideTxs {
 		// The proposition runs before the side-tx loop: keep the rest of the budget for side txs.
-		mCtx, mCancel := context.WithDeadline(milestoneCtx.Context(), startTime.Add(extendVoteBudget/2))
+		mCtx, mCancel := context.WithDeadline(milestoneCtx.Context(), startTime.Add(milestoneWithSideTxsBudget))
 		defer mCancel()
 		milestoneCtx = milestoneCtx.WithContext(mCtx)
 	}
@@ -1242,46 +1242,8 @@ func rejectUnknownVoteExtFields(bz []byte) error {
 // prefetchReceiptsTimeout is half of timeout_precommit (1s).
 const prefetchReceiptsTimeout = 500 * time.Millisecond
 
-// prefetchReceipts decodes txs, extracts L1 tx hashes from side-tx messages,
-// and batch-fetches their receipts into the cache.
-func (app *HeimdallApp) prefetchReceipts(ctx sdk.Context, txs [][]byte, logger log.Logger) {
-	seen := make(map[common.Hash]struct{})
-	var hashes []common.Hash
-	sideTxCount := 0
-
-	for _, rawTx := range txs {
-		tx, err := app.TxDecode(rawTx)
-		if err != nil {
-			continue
-		}
-
-		for _, msg := range tx.GetMsgs() {
-			if app.sideTxCfg.GetSideHandler(msg) == nil {
-				continue
-			}
-
-			sideTxCount++
-
-			h, ok := extractTxHash(msg)
-			if !ok {
-				continue
-			}
-
-			if _, dup := seen[h]; !dup {
-				seen[h] = struct{}{}
-				hashes = append(hashes, h)
-			}
-
-			if sideTxCount >= maxSideTxResponsesCount {
-				break
-			}
-		}
-
-		if sideTxCount >= maxSideTxResponsesCount {
-			break
-		}
-	}
-
+// prefetchReceipts batch-fetches the hashes collected during the initial block scan.
+func (app *HeimdallApp) prefetchReceipts(ctx sdk.Context, hashes []common.Hash, logger log.Logger) {
 	if len(hashes) == 0 {
 		logger.Debug("No L1 tx hashes to prefetch")
 		return
@@ -1295,6 +1257,61 @@ func (app *HeimdallApp) prefetchReceipts(ctx sdk.Context, txs [][]byte, logger l
 	if prefetchCtx.Err() == context.DeadlineExceeded {
 		logger.Error("Receipt prefetch timed out")
 	}
+}
+
+type voteReceiptInputs struct {
+	remaining [][]byte
+	count     int
+	hashes    []common.Hash
+	seen      map[common.Hash]struct{}
+}
+
+// The milestone needs only presence. Save the rest of the scan for the available
+// side-tx budget. A block without a side message is scanned exactly once.
+func (app *HeimdallApp) sideTxInputs(txs [][]byte) *voteReceiptInputs {
+	inputs := &voteReceiptInputs{remaining: txs, seen: make(map[common.Hash]struct{})}
+	for len(inputs.remaining) > 0 && inputs.count == 0 {
+		inputs.scanNext(app)
+	}
+	return inputs
+}
+
+func (inputs *voteReceiptInputs) scanNext(app *HeimdallApp) {
+	raw := inputs.remaining[0]
+	inputs.remaining = inputs.remaining[1:]
+	tx, err := app.TxDecode(raw)
+	if err != nil {
+		return
+	}
+	for _, msg := range tx.GetMsgs() {
+		if app.sideTxCfg.GetSideHandler(msg) == nil {
+			continue
+		}
+		inputs.count++
+		inputs.addHash(msg)
+		if inputs.count == maxSideTxResponsesCount {
+			inputs.remaining = nil
+			return
+		}
+	}
+}
+
+func (inputs *voteReceiptInputs) addHash(msg sdk.Msg) {
+	h, ok := extractTxHash(msg)
+	if !ok {
+		return
+	}
+	if _, seen := inputs.seen[h]; !seen {
+		inputs.seen[h] = struct{}{}
+		inputs.hashes = append(inputs.hashes, h)
+	}
+}
+
+func (inputs *voteReceiptInputs) collect(app *HeimdallApp, deadline time.Time) []common.Hash {
+	for len(inputs.remaining) > 0 && (deadline.IsZero() || time.Now().Before(deadline)) {
+		inputs.scanNext(app)
+	}
+	return inputs.hashes
 }
 
 func extractTxHash(msg sdk.Msg) (common.Hash, bool) {
