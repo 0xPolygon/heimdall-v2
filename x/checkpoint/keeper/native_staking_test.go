@@ -3,11 +3,13 @@ package keeper_test
 import (
 	"context"
 	"errors"
+	"time"
 
 	"cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
@@ -106,6 +108,38 @@ func (e *stakingEnv) signShort(checkpoint types.Checkpoint, txHeight int64) erro
 	e.weights = []stakeTypes.SignerWeight{{Signer: common.Address{0xee}.Hex(), Weight: math.OneInt()}}
 
 	return e.post(checkpointMsg(checkpoint), txHeight+1)
+}
+
+// signerWeight is what Ethereum counts for the signer signaturesOf gives the same byte.
+func signerWeight(signer byte, weight int64) stakeTypes.SignerWeight {
+	return stakeTypes.SignerWeight{Signer: common.BytesToAddress([]byte{signer}).Hex(), Weight: math.NewInt(weight)}
+}
+
+// borHas makes this node's Bor have the checkpoint's blocks and root.
+func (e *stakingEnv) borHas(checkpoint types.Checkpoint) {
+	caller := e.s.contractCaller
+	caller.On("CheckIfBlocksExist", mock.Anything, mock.Anything).Return(true, nil).Maybe()
+	caller.On("GetRootHash", mock.Anything, checkpoint.StartBlock, checkpoint.EndBlock, mock.Anything).Return(checkpoint.RootHash, nil).Maybe()
+}
+
+// resign has the numbered checkpoint signed again at ctx by the given signers: the current
+// proposer asks, this node votes for it, and the approved message is applied.
+func (e *stakingEnv) resign(ctx sdk.Context, number uint64, signers ...byte) error {
+	s := e.s
+	msg := types.NewMsgCpResign(e.proposer, number)
+	if _, err := s.msgServer.CheckpointResign(ctx, msg); err != nil {
+		return err
+	}
+	s.Require().Equal(sidetxs.Vote_VOTE_YES, s.sideMsgCfg.GetSideHandler(msg)(ctx, msg))
+	s.Require().NoError(s.checkpointKeeper.SetCheckpointSignatures(ctx, signaturesOf(signers...)))
+
+	cached, write := ctx.CacheContext()
+	err := s.sideMsgCfg.GetPostHandler(msg)(cached, msg, sidetxs.Vote_VOTE_YES)
+	if err == nil {
+		write()
+	}
+
+	return err
 }
 
 const ackNumber = 10000
@@ -209,8 +243,8 @@ func (s *KeeperTestSuite) TestSignedCheckpointsAndAcks() {
 	env := s.setupStaking()
 
 	first := testutil.GenRandCheckpoint(0, 256, 1)
-	listA, listB := stakeListWith(1), stakeListWith(2)
-	env.lists[9], env.lists[19] = listA, listB
+	listA := stakeListWith(1)
+	env.lists[9], env.lists[19] = listA, stakeListWith(2)
 
 	// a checkpoint voted on before the fork is not recorded
 	req.NoError(env.sign(first, stakingForkHeight-1))
@@ -228,26 +262,34 @@ func (s *KeeperTestSuite) TestSignedCheckpointsAndAcks() {
 	req.Len(env.signed, 1, "what the list reflects takes effect once the checkpoint is signed")
 	req.True(listA.Equal(env.signed[0]))
 
-	// its buffer expires and a longer checkpoint, with a later list, replaces it
+	// its buffer expires, and still no other checkpoint replaces it: Ethereum can accept it
+	// from anyone who has the signatures
+	orig := helper.GetPurleyHeight()
+	s.T().Cleanup(func() { helper.SetPurleyHeight(orig) })
+	helper.SetPurleyHeight(1)
 	longer := testutil.GenRandCheckpoint(0, 300, 1)
-	req.NoError(keeper.FlushCheckpointBuffer(s.ctx))
-	req.NoError(env.sign(longer, 20))
-	req.Len(env.signedCheckpoints(), 2, "both stay signed until Ethereum accepts one")
+	s.ctx = s.ctx.WithBlockHeight(20).WithBlockTime(s.ctx.BlockTime().Add(1000 * time.Hour))
+	_, err := s.msgServer.Checkpoint(s.ctx, checkpointMsg(longer))
+	req.ErrorIs(err, types.ErrNoAck)
+	req.ErrorContains(err, "not replaced")
+	req.Equal(sidetxs.Vote_VOTE_NO, s.sideHandler(s.ctx, checkpointMsg(longer)))
+	req.ErrorContains(env.sign(longer, 20), "not replaced")
+	req.Len(env.signedCheckpoints(), 1)
+	req.Equal(first.RootHash, env.buffered().RootHash)
 	res0, err := checkpointKeeper.NewQueryServer(keeper).GetSignedCheckpoints(s.ctx, &types.QuerySignedCheckpointsRequest{})
 	req.NoError(err)
-	req.Len(res0.SignedCheckpoints, 2)
+	req.Len(res0.SignedCheckpoints, 1)
 	req.Nil(res0.AcceptedStakeList)
 
 	// an ack for a checkpoint nobody signed is refused, and changes nothing
-	unsigned := testutil.GenRandCheckpoint(0, 280, 1)
-	req.Error(env.ack(unsigned))
-	req.Len(env.signedCheckpoints(), 2)
+	req.Error(env.ack(longer))
+	req.Len(env.signedCheckpoints(), 1)
 	req.Empty(env.accepted)
 	accepted, err := keeper.GetAcceptedStakeList(s.ctx)
 	req.NoError(err)
 	req.Nil(accepted)
 
-	// Ethereum accepts the earlier one, not the buffered one
+	// Ethereum accepts the one that was signed
 	req.NoError(env.ack(first))
 	stored, err := keeper.GetCheckpointByNumber(s.ctx, ackNumber)
 	req.NoError(err)

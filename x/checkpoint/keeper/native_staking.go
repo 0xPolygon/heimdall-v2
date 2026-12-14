@@ -105,13 +105,14 @@ func (k *Keeper) heldByEthereumMajority(ctx context.Context, previous *stakeType
 	return signed.MulRaw(3).GT(total.MulRaw(2)), nil
 }
 
-// fallsShort reports whether the signers of a newly signed checkpoint hold too little of what
-// Ethereum will count for it to accept the checkpoint. A count that fails says so too: the
-// checkpoint is kept either way, because Ethereum can accept whatever validators have signed.
-func (k *Keeper) fallsShort(ctx context.Context, signatures types.CheckpointSignatures) bool {
-	enough, err := k.SignedByEthereumMajority(ctx, signatures)
+// fallsShort reports whether the signers of a checkpoint that follows one with the given list
+// hold too little of what Ethereum counts for it to accept the checkpoint. A count that fails
+// says so too: the checkpoint is kept either way, because Ethereum can accept whatever validators
+// have signed.
+func (k *Keeper) fallsShort(ctx context.Context, previous *stakeTypes.StakeList, signatures []types.CheckpointSignature) bool {
+	enough, err := k.heldByEthereumMajority(ctx, previous, signatures)
 	if err != nil {
-		k.Logger(ctx).Error("Cannot count a signed checkpoint as Ethereum will, keeping it as short", hmTypes.LogKeyError, err)
+		k.Logger(ctx).Error("Cannot count a signed checkpoint as Ethereum will, it is short until it can be", hmTypes.LogKeyError, err)
 		return true
 	}
 	if !enough {
@@ -151,12 +152,13 @@ func (k *Keeper) recordSignedCheckpoint(ctx sdk.Context, msg *types.MsgCheckpoin
 	// the app stored the signatures of the transaction before running its post-handler
 	signatures, errSignatures := k.GetCheckpointSignatures(ctx)
 	ahead, errAhead := k.isSignedAhead(ctx)
-	if err := errors.Join(errSignatures, errAhead); err != nil {
+	// read before the checkpoint is stored: Ethereum weighs it with the list of the one before it
+	previous, errPrevious := k.previousStakeList(ctx)
+	if err := errors.Join(errSignatures, errAhead, errPrevious); err != nil {
 		return err
 	}
 	signed := types.SignedCheckpoint{Checkpoint: checkpoint, SignData: signBytesWithList(msg, list), StakeList: list, Signatures: signatures.Signatures}
-	// counted before it is stored: Ethereum weighs it with the list of the checkpoint before it
-	signed.Short = k.fallsShort(ctx, signatures)
+	signed.Short = k.fallsShort(ctx, previous, signed.Signatures)
 
 	return errors.Join(
 		k.signedCheckpoints.Set(ctx, signedCheckpointKey(signed), signed),

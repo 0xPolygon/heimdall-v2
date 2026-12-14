@@ -340,25 +340,167 @@ func (s *KeeperTestSuite) TestCheckpointNotSignedAgainWithAnotherRoot() {
 	req.Equal(sidetxs.Vote_VOTE_NO, s.sideMsgCfg.GetSideHandler(resign)(late, resign))
 }
 
-// Until Ethereum has accepted a checkpoint signed since the fork, nothing waits to be signed again.
-func (s *KeeperTestSuite) TestNoResignBeforeSigningAhead() {
-	req := s.Require()
+// Before checkpoints are signed ahead, a signed checkpoint that is short of Ethereum's count is
+// signed again right away, and again until its signers hold enough. What its list reflects takes
+// effect only then: until then a validator that the list has leaving is still in the set, and its
+// signature is the one that carries the checkpoint.
+func (s *KeeperTestSuite) TestShortCheckpointSignedAgainBeforeSigningAhead() {
+	req, keeper := s.Require(), s.checkpointKeeper
 	env := s.setupStaking()
-	env.lists[9] = stakeListWith(1)
-	first := testutil.GenRandCheckpoint(0, 256, 1)
-	req.NoError(env.sign(first, 10))
+	s.cmKeeper.EXPECT().GetParams(gomock.Any()).AnyTimes().Return(cmTypes.DefaultParams(), nil)
+	params, err := keeper.GetParams(s.ctx)
+	req.NoError(err)
+	signedAt := time.Unix(1_800_000_000, 0)
+	s.ctx = s.ctx.WithBlockHeight(postForkHeight).WithBlockTime(signedAt)
 
-	resign := types.NewMsgCpResign(env.proposer, env.signedCheckpoints()[0].Checkpoint.Id)
-	late := s.ctx.WithBlockTime(s.ctx.BlockTime().Add(1000 * time.Hour))
-	_, err := s.msgServer.CheckpointResign(late, resign)
-	req.ErrorContains(err, "not the oldest")
-	req.Nil(s.checkpointKeeper.ResignBytes(late, resign))
+	// The Bor root cache is package-global, so keep this window apart from other tests'.
+	first := testutil.GenRandCheckpoint(0, 321, 1)
+	list := stakeListWith(3)
+	env.lists[9] = list
+	env.borHas(first)
+	req.NoError(keeper.SetCheckpointSignatures(s.ctx, signaturesOf(1)))
+	req.NoError(env.signShort(first, 10))
+	short := env.signedCheckpoints()[0]
+	req.True(short.Short)
+	req.Empty(env.signed)
+
+	// validator 3 leaves by the list, and holds half of what Ethereum counts for this checkpoint
+	env.weights = []stakeTypes.SignerWeight{signerWeight(1, 1), signerWeight(2, 1), signerWeight(3, 2)}
+	resign := types.NewMsgCpResign(env.proposer, short.Checkpoint.Id)
+	req.Equal(short.SignData, keeper.ResignBytes(s.ctx, resign))
+	req.Nil(keeper.ResignBytes(s.ctx.WithBlockHeight(stakingForkHeight-1), resign), "nothing waits before the fork")
+	req.ErrorContains(env.resign(s.ctx, short.Checkpoint.Id+1, 2), "not the oldest")
+
+	// signed again with no wait: validator 2 adds too little
+	later := s.ctx.WithBlockTime(signedAt.Add(time.Minute))
+	req.NoError(env.resign(later, short.Checkpoint.Id, 2))
+	again := env.signedCheckpoints()[0]
+	req.True(again.Short)
+	req.Equal(signaturesOf(1, 2).Signatures, again.Signatures)
+	req.Equal(short.SignData, again.SignData)
+	req.Nil(env.weighedWith, "Ethereum counts its ledger alone for the first checkpoint with a list")
+	req.Empty(env.signed, "validator 3 is still in the set")
+	req.Equal(uint64(later.BlockTime().Unix()), env.buffered().Timestamp)
+
+	// a count that fails leaves it short, with the signatures it was given
+	env.weightsErr = errors.New("unreadable stake")
+	req.NoError(env.resign(later, short.Checkpoint.Id, 4))
+	env.weightsErr = nil
+	req.True(env.signedCheckpoints()[0].Short)
+	req.Len(env.signedCheckpoints()[0].Signatures, 3)
+
+	// validator 3 signs: the signers hold enough, and its exit takes effect
+	req.NoError(env.resign(later, short.Checkpoint.Id, 3))
+	cleared := env.signedCheckpoints()[0]
+	req.False(cleared.Short)
+	req.Equal(signaturesOf(1, 2, 3, 4).Signatures, cleared.Signatures)
+	req.Len(env.signed, 1)
+	req.True(list.Equal(env.signed[0]))
 	req.Equal(0, env.rotations)
 
-	var noList *stakeTypes.StakeList
-	_, err = s.checkpointKeeper.SignedByEthereumMajority(s.ctx, types.CheckpointSignatures{})
+	// short no more, it is signed again only once Ethereum's time to accept it has passed
+	req.ErrorContains(env.resign(later, short.Checkpoint.Id, 5), "still has time")
+	overdue := later.WithBlockTime(later.BlockTime().Add(params.CheckpointBufferTime))
+	req.NoError(env.resign(overdue, short.Checkpoint.Id, 5))
+	req.Len(env.signedCheckpoints()[0].Signatures, 5)
+	req.Len(env.signed, 1, "what the list reflects takes effect once")
+
+	// the signatures cannot be stored, or what the list reflects applied
+	s.store.failWrites = types.SignedCheckpointPrefixKey.Bytes()
+	later2 := overdue.WithBlockTime(overdue.BlockTime().Add(params.CheckpointBufferTime))
+	req.ErrorContains(env.resign(later2, short.Checkpoint.Id, 6), errStoreWrite.Error())
+	s.store.failWrites = nil
+
+	req.NoError(env.ack(first))
+	req.Len(env.signed, 1)
+	req.True(list.Equal(env.accepted[0]))
+}
+
+// Ethereum can accept a checkpoint that Heimdall counts as short, sent by anyone with the
+// signatures. Heimdall kept it and signed no other, with the same blocks or with others, so the
+// ack is for the one checkpoint it knows and its list is the one Ethereum holds.
+func (s *KeeperTestSuite) TestShortCheckpointAcceptedBeforeSigningAhead() {
+	req, keeper := s.Require(), s.checkpointKeeper
+	env := s.setupStaking()
+	orig := helper.GetPurleyHeight()
+	s.T().Cleanup(func() { helper.SetPurleyHeight(orig) })
+	helper.SetPurleyHeight(1)
+	s.ctx = s.ctx.WithBlockHeight(postForkHeight)
+
+	first := testutil.GenRandCheckpoint(0, 256, 1)
+	list := stakeListWith(1)
+	env.lists[9], env.lists[19] = list, stakeListWith(2)
+	req.NoError(env.signShort(first, 10))
+
+	// the same blocks with a later list, and other blocks: neither is signed, now or once the
+	// buffer has expired
+	sameRange := first
+	otherRange := testutil.GenRandCheckpoint(0, 300, 1)
+	for _, ctx := range []sdk.Context{s.ctx, s.ctx.WithBlockTime(s.ctx.BlockTime().Add(1000 * time.Hour))} {
+		for _, other := range []types.Checkpoint{sameRange, otherRange} {
+			_, err := s.msgServer.Checkpoint(ctx, checkpointMsg(other))
+			req.ErrorIs(err, types.ErrNoAck)
+			req.Equal(sidetxs.Vote_VOTE_NO, s.sideHandler(ctx, checkpointMsg(other)))
+			s.ctx = ctx
+			req.ErrorContains(env.sign(other, 20), "not replaced")
+		}
+	}
+	req.Len(env.signedCheckpoints(), 1)
+	req.Empty(env.signed)
+
+	req.Error(env.ack(otherRange), "Ethereum cannot hold a checkpoint that was not signed")
+	req.NoError(env.ack(first))
+	req.Empty(env.signedCheckpoints())
+	req.Len(env.signed, 1, "what its list reflects takes effect at the ack")
+	req.True(list.Equal(env.signed[0]))
+	accepted, err := keeper.GetAcceptedStakeList(s.ctx)
 	req.NoError(err)
-	req.Equal(noList, env.weighedWith, "Ethereum still counts its ledger alone")
+	req.True(list.Equal(*accepted), "the list signed with it, not a later one")
+}
+
+// Signed ahead, the checkpoint that is short is the last one signed, behind others that wait. It
+// is signed again where it stands, counted with the list of the one before it.
+func (s *KeeperTestSuite) TestShortCheckpointSignedAgainBehindOthers() {
+	req, keeper := s.Require(), s.checkpointKeeper
+	env := s.setupStaking()
+	first := env.signAhead()
+	s.cmKeeper.EXPECT().GetParams(gomock.Any()).AnyTimes().Return(cmTypes.DefaultParams(), nil)
+
+	// The Bor root cache is package-global, so keep these windows apart from other tests'.
+	a := testutil.GenRandCheckpoint(first.EndBlock+1, 322, first.Id+1)
+	b := testutil.GenRandCheckpoint(a.EndBlock+1, 323, a.Id+1)
+	listA, listB := stakeListWith(2), stakeListWith(3)
+	env.lists[19], env.lists[29] = listA, listB
+	env.borHas(a)
+	env.borHas(b)
+	req.NoError(env.sign(a, 20))
+	req.NoError(keeper.SetCheckpointSignatures(s.ctx, signaturesOf(1)))
+	req.NoError(env.signShort(b, 30))
+	head, short := env.signedCheckpoints()[0], env.signedCheckpoints()[1]
+	req.False(head.Short)
+	req.True(short.Short)
+	applied, buffered := len(env.signed), env.buffered()
+
+	req.Equal(short.SignData, keeper.ResignBytes(s.ctx, types.NewMsgCpResign(env.proposer, short.Checkpoint.Id)))
+	req.ErrorContains(env.resign(s.ctx, head.Checkpoint.Id, 2), "still has time", "the oldest is not short")
+
+	env.weights = []stakeTypes.SignerWeight{signerWeight(1, 1), signerWeight(2, 3)}
+	req.NoError(env.resign(s.ctx.WithBlockTime(s.ctx.BlockTime().Add(time.Minute)), short.Checkpoint.Id, 2))
+	req.True(listA.Equal(*env.weighedWith), "Ethereum weighs it with the list of the checkpoint before it")
+	cleared := env.signedCheckpoints()[1]
+	req.False(cleared.Short)
+	req.Equal(signaturesOf(1, 2).Signatures, cleared.Signatures)
+	req.Equal(short.Checkpoint.Timestamp, cleared.Checkpoint.Timestamp)
+	req.Equal(buffered, env.buffered(), "the buffer keeps the oldest, and its time")
+	req.Equal(head, env.signedCheckpoints()[0])
+	req.Len(env.signed, applied+1)
+	req.True(listB.Equal(env.signed[applied]))
+
+	// with none short, the next is signed
+	env.lists[39] = listB
+	req.NoError(env.sign(nextCheckpoint(b), 40))
+	req.Len(env.signedCheckpoints(), 3)
+	req.ErrorContains(env.resign(s.ctx, short.Checkpoint.Id, 3), "not the oldest")
 }
 
 // A store that cannot be read or written fails every step that depends on which checkpoints wait

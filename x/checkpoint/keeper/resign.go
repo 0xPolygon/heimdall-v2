@@ -16,39 +16,62 @@ import (
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
+	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
-// resignableHead returns the oldest checkpoint that waits for Ethereum, if the message names it
-// and Ethereum's time to accept it has passed at the block's time.
-//
-// Ethereum counts a checkpoint's signatures with the stake it holds when the checkpoint arrives.
-// If the signers no longer hold two thirds of that, the checkpoint cannot be accepted as signed,
-// and it is not replaced either. It is signed again: the bytes are the same, so the signatures of
-// the validators in the set now add to the ones it has.
-func (k *Keeper) resignableHead(ctx context.Context, msg *types.MsgCpResign) (types.SignedCheckpoint, error) {
-	head, errHead := k.oldestWaiting(ctx, msg.Number)
-	params, errParams := k.GetParams(ctx)
-	if err := errors.Join(errHead, errParams); err != nil {
-		return types.SignedCheckpoint{}, err
-	}
-	if !k.isOverdue(ctx, head, params) {
-		return types.SignedCheckpoint{}, fmt.Errorf("checkpoint %d still has time to be accepted by Ethereum", msg.Number)
-	}
-
-	return head, nil
+// resignCandidate is a checkpoint that waits for Ethereum and can be signed again.
+type resignCandidate struct {
+	types.SignedCheckpoint
+	// previous is the Polygon stake list Ethereum weighs its signatures with, the one of the
+	// checkpoint before it. Nil while Ethereum counts its ledger alone.
+	previous *stakeTypes.StakeList
+	// oldest is set for the checkpoint Ethereum is to accept next, which the buffer holds.
+	oldest bool
 }
 
-// oldestWaiting returns the oldest checkpoint that waits for Ethereum, if it has the given number.
-func (k *Keeper) oldestWaiting(ctx context.Context, number uint64) (types.SignedCheckpoint, error) {
-	queue, err := k.waiting(ctx)
-	if err != nil {
-		return types.SignedCheckpoint{}, err
+// resignable returns the checkpoint the message names, if it can be signed again at the block's
+// time: it is short of Ethereum's count, or it is the oldest that waits and Ethereum's time to
+// accept it has passed.
+//
+// Ethereum counts a checkpoint's signatures with the stake it holds when the checkpoint arrives.
+// If the signers do not hold two thirds of that, the checkpoint cannot be accepted as signed, and
+// it is not replaced either. It is signed again: the bytes are the same, so the signatures of
+// the validators in the set now add to the ones it has.
+func (k *Keeper) resignable(ctx context.Context, msg *types.MsgCpResign) (resignCandidate, error) {
+	candidate, errCandidate := k.resignCandidate(ctx, msg.Number)
+	params, errParams := k.GetParams(ctx)
+	if err := errors.Join(errCandidate, errParams); err != nil {
+		return resignCandidate{}, err
 	}
-	if len(queue) == 0 || queue[0].Checkpoint.Id != number {
-		return types.SignedCheckpoint{}, fmt.Errorf("checkpoint %d is not the oldest that waits for Ethereum", number)
+	if !candidate.Short && !k.isOverdue(ctx, candidate.SignedCheckpoint, params) {
+		return resignCandidate{}, fmt.Errorf("checkpoint %d still has time to be accepted by Ethereum", msg.Number)
 	}
 
-	return queue[0], nil
+	return candidate, nil
+}
+
+// resignCandidate returns the checkpoint with the given number if it is one that can be signed
+// again: the oldest that waits for Ethereum, or one short of its count.
+func (k *Keeper) resignCandidate(ctx context.Context, number uint64) (resignCandidate, error) {
+	queue, err := k.unaccepted(ctx)
+	if err != nil {
+		return resignCandidate{}, err
+	}
+
+	for i, signed := range queue {
+		if signed.Checkpoint.Id != number || (i > 0 && !signed.Short) {
+			continue
+		}
+		if i > 0 {
+			return resignCandidate{SignedCheckpoint: signed, previous: &queue[i-1].StakeList}, nil
+		}
+
+		accepted, err := k.GetAcceptedStakeList(ctx)
+
+		return resignCandidate{SignedCheckpoint: signed, previous: accepted, oldest: true}, err
+	}
+
+	return resignCandidate{}, fmt.Errorf("checkpoint %d is not the oldest that waits for Ethereum, nor short of what it counts", number)
 }
 
 // checkCurrentProposer fails unless the address is the current checkpoint proposer's.
@@ -65,29 +88,30 @@ func (k *Keeper) checkCurrentProposer(ctx context.Context, address string) error
 }
 
 // ResignBytes returns the bytes validators sign for the message, if it asks to sign again the
-// oldest checkpoint that waits for Ethereum: the bytes that were signed for it before. It returns
-// nil for any other message.
+// oldest checkpoint that waits for Ethereum or one short of its count: the bytes that were signed
+// for it before. Whether it is time to sign the oldest again is for the handlers to say. It
+// returns nil for any other message.
 func (k *Keeper) ResignBytes(ctx context.Context, sdkMsg sdk.Msg) []byte {
 	msg, ok := sdkMsg.(*types.MsgCpResign)
 	if !ok {
 		return nil
 	}
 
-	head, err := k.oldestWaiting(ctx, msg.Number)
+	candidate, err := k.resignCandidate(ctx, msg.Number)
 	if err != nil {
 		return nil
 	}
 
-	return head.SignData
+	return candidate.SignData
 }
 
-// CheckpointResign handles the message that has the oldest waiting checkpoint signed again.
+// CheckpointResign handles the message that has a waiting checkpoint signed again.
 func (srv msgServer) CheckpointResign(ctx context.Context, msg *types.MsgCpResign) (*types.MsgCpResignResponse, error) {
 	var err error
 	defer recordCheckpointTransactionMetric(api.CheckpointResignMethod, time.Now(), &err)
 
-	_, errHead := srv.resignableHead(ctx, msg)
-	if err = errors.Join(errHead, srv.checkCurrentProposer(ctx, msg.From)); err != nil {
+	_, errCandidate := srv.resignable(ctx, msg)
+	if err = errors.Join(errCandidate, srv.checkCurrentProposer(ctx, msg.From)); err != nil {
 		srv.Logger(ctx).Error("Checkpoint cannot be signed again", "number", msg.Number, hmTypes.LogKeyError, err)
 		return nil, errorsmod.Wrap(types.ErrInvalidMsg, err.Error())
 	}
@@ -95,9 +119,9 @@ func (srv msgServer) CheckpointResign(ctx context.Context, msg *types.MsgCpResig
 	return &types.MsgCpResignResponse{}, nil
 }
 
-// SideHandleMsgCheckpointResign votes YES when the message names the oldest waiting checkpoint
-// after its time has passed, comes from the current proposer, and this node's Bor still has the
-// checkpoint's root.
+// SideHandleMsgCheckpointResign votes YES when the message names a checkpoint that can be signed
+// again now, comes from the current proposer, and this node's Bor still has the checkpoint's
+// root.
 func (srv *sideMsgServer) SideHandleMsgCheckpointResign(ctx sdk.Context, sdkMsg sdk.Msg) sidetxs.Vote {
 	var err error
 	defer recordCheckpointMetric(api.SideHandleMsgCheckpointResignMethod, api.SideType, time.Now(), &err)
@@ -116,14 +140,14 @@ func (srv *sideMsgServer) verifyResign(ctx sdk.Context, sdkMsg sdk.Msg) error {
 		return errors.New(helper.ErrTypeMismatch("MsgCpResign"))
 	}
 
-	head, errHead := srv.resignableHead(ctx, msg)
+	candidate, errCandidate := srv.resignable(ctx, msg)
 	chainParams, errChain := srv.ck.GetParams(ctx)
 	params, errParams := srv.GetParams(ctx)
-	if err := errors.Join(errHead, errChain, errParams, srv.checkCurrentProposer(ctx, msg.From)); err != nil {
+	if err := errors.Join(errCandidate, errChain, errParams, srv.checkCurrentProposer(ctx, msg.From)); err != nil {
 		return err
 	}
 
-	checkpoint := head.Checkpoint
+	checkpoint := candidate.Checkpoint
 	valid, err := types.IsValidCheckpoint(ctx, checkpoint.StartBlock, checkpoint.EndBlock, checkpoint.RootHash, params.MaxCheckpointLength, srv.IContractCaller, chainParams.BorChainTxConfirmations)
 	if err != nil {
 		return err
@@ -136,8 +160,8 @@ func (srv *sideMsgServer) verifyResign(ctx sdk.Context, sdkMsg sdk.Msg) error {
 }
 
 // PostHandleMsgCheckpointResign adds the signatures of an approved message to the ones the
-// checkpoint has, and restarts Ethereum's time to accept it. The checkpoint must still be the
-// oldest that waits: an ack that arrived meanwhile wins.
+// checkpoint has. The checkpoint must still be one that can be signed again: an ack that arrived
+// meanwhile wins.
 func (srv *sideMsgServer) PostHandleMsgCheckpointResign(ctx sdk.Context, sdkMsg sdk.Msg, sideTxResult sidetxs.Vote) error {
 	var err error
 	defer recordCheckpointMetric(api.PostHandleMsgCheckpointResignMethod, api.PostType, time.Now(), &err)
@@ -152,18 +176,16 @@ func (srv *sideMsgServer) PostHandleMsgCheckpointResign(ctx sdk.Context, sdkMsg 
 		return err
 	}
 
-	head, errHead := srv.resignableHead(ctx, msg)
+	candidate, errCandidate := srv.resignable(ctx, msg)
 	signatures, errSignatures := srv.GetCheckpointSignatures(ctx)
-	if err = errors.Join(errHead, errSignatures); err != nil {
+	if err = errors.Join(errCandidate, errSignatures); err != nil {
+		return err
+	}
+	if err = srv.signAgain(ctx, candidate, signatures.Signatures); err != nil {
 		return err
 	}
 
-	head.Signatures = mergeSignatures(head.Signatures, signatures.Signatures)
-	if err = srv.restartHead(ctx, head); err != nil {
-		return err
-	}
-
-	srv.Logger(ctx).Info("Checkpoint signed again", "number", msg.Number, "signatures", len(head.Signatures))
+	srv.Logger(ctx).Info("Checkpoint signed again", "number", msg.Number)
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		types.EventTypeCheckpointResign,
 		sdk.NewAttribute(sdk.AttributeKeyModule, types.AttributeValueCategory),

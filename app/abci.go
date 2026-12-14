@@ -1042,7 +1042,7 @@ func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs 
 	return txHash
 }
 
-// resignTx returns the hash of the transaction in the previous block that had the oldest waiting
+// resignTx returns the hash of the transaction in the previous block that had a waiting
 // checkpoint signed again with the given bytes, or "" when there is none. Its signatures add to
 // the ones the checkpoint has, so they need no majority of their own on Ethereum.
 func (app *HeimdallApp) resignTx(ctx sdk.Context, txs [][]byte, signed []byte) string {
