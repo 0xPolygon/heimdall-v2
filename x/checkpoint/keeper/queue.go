@@ -45,9 +45,9 @@ func (k *Keeper) waiting(ctx context.Context) ([]types.SignedCheckpoint, error) 
 }
 
 // roomAhead reports whether checkpoints are signed ahead of Ethereum, and fails when they are
-// and another cannot be signed now: as many wait as may, or Ethereum's time to accept the oldest
-// has passed. That one is signed again first, so a block never asks validators to sign both a
-// new checkpoint and an old one.
+// and another cannot be signed now: as many wait as may, the last one signed is short of
+// Ethereum's count, or Ethereum's time to accept the oldest has passed. That one is signed again
+// first, so a block never asks validators to sign both a new checkpoint and an old one.
 func (k *Keeper) roomAhead(ctx context.Context) (bool, error) {
 	ahead, errAhead := k.isSignedAhead(ctx)
 	if errAhead != nil || !ahead {
@@ -61,6 +61,9 @@ func (k *Keeper) roomAhead(ctx context.Context) (bool, error) {
 	}
 	if len(queue) >= types.MaxSignedCheckpoints {
 		return ahead, fmt.Errorf("%d signed checkpoints wait for Ethereum, no more are signed until it accepts one", len(queue))
+	}
+	if n := len(queue); n > 0 && queue[n-1].Short {
+		return ahead, fmt.Errorf("checkpoint %d is short of what Ethereum counts, no more are signed until it is signed again", queue[n-1].Checkpoint.Id)
 	}
 	if len(queue) > 0 && k.isOverdue(ctx, queue[0], params) {
 		return ahead, fmt.Errorf("checkpoint %d waits for Ethereum past its time, no more are signed until it is signed again", queue[0].Checkpoint.Id)

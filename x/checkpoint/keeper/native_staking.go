@@ -12,6 +12,8 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/0xPolygon/heimdall-v2/helper"
+	"github.com/0xPolygon/heimdall-v2/metrics"
+	hmTypes "github.com/0xPolygon/heimdall-v2/types"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
@@ -71,14 +73,24 @@ func (k *Keeper) GetSignedCheckpoints(ctx context.Context) ([]types.SignedCheckp
 // checkpoint against that, not against Heimdall's voting power, so a checkpoint that falls short
 // is not worth submitting.
 func (k *Keeper) SignedByEthereumMajority(ctx context.Context, signatures types.CheckpointSignatures) (bool, error) {
-	previous, errPrevious := k.previousStakeList(ctx)
-	weights, errWeights := k.stakeKeeper.CheckpointWeights(ctx, previous)
-	if err := errors.Join(errPrevious, errWeights); err != nil {
+	previous, err := k.previousStakeList(ctx)
+	if err != nil {
 		return false, err
 	}
 
-	signers := make(map[common.Address]struct{}, len(signatures.Signatures))
-	for _, signature := range signatures.Signatures {
+	return k.heldByEthereumMajority(ctx, previous, signatures.Signatures)
+}
+
+// heldByEthereumMajority reports whether the signers hold more than two thirds of the stake
+// Ethereum counts for a checkpoint that follows one with the given list.
+func (k *Keeper) heldByEthereumMajority(ctx context.Context, previous *stakeTypes.StakeList, signatures []types.CheckpointSignature) (bool, error) {
+	weights, err := k.stakeKeeper.CheckpointWeights(ctx, previous)
+	if err != nil {
+		return false, err
+	}
+
+	signers := make(map[common.Address]struct{}, len(signatures))
+	for _, signature := range signatures {
 		signers[common.BytesToAddress(signature.ValidatorAddress)] = struct{}{}
 	}
 
@@ -93,10 +105,38 @@ func (k *Keeper) SignedByEthereumMajority(ctx context.Context, signatures types.
 	return signed.MulRaw(3).GT(total.MulRaw(2)), nil
 }
 
+// fallsShort reports whether the signers of a newly signed checkpoint hold too little of what
+// Ethereum will count for it to accept the checkpoint. A count that fails says so too: the
+// checkpoint is kept either way, because Ethereum can accept whatever validators have signed.
+func (k *Keeper) fallsShort(ctx context.Context, signatures types.CheckpointSignatures) bool {
+	enough, err := k.SignedByEthereumMajority(ctx, signatures)
+	if err != nil {
+		k.Logger(ctx).Error("Cannot count a signed checkpoint as Ethereum will, keeping it as short", hmTypes.LogKeyError, err)
+		return true
+	}
+	if !enough {
+		metrics.RecordCheckpointSignerShortfall()
+	}
+
+	return !enough
+}
+
+// applySignedListIf makes effective what a signed checkpoint's Polygon stake list reflects, if
+// apply is set. For a short checkpoint that waits until its signers hold enough, or Ethereum
+// accepts it anyway: Ethereum still counts the leaving validators and the old keys for it, so
+// they stay in the set to sign it again.
+func (k *Keeper) applySignedListIf(ctx context.Context, apply bool, list stakeTypes.StakeList) error {
+	if !apply {
+		return nil
+	}
+
+	return k.stakeKeeper.ApplySignedStakeList(ctx, list)
+}
+
 // recordSignedCheckpoint keeps a checkpoint signed since the native staking fork with what was
-// signed, and makes effective what its Polygon stake list reflects. Every signed checkpoint is
-// kept until Ethereum accepts one: a buffered checkpoint can expire and be replaced, and Ethereum
-// can still accept the earlier one, so Heimdall must know the list of each.
+// signed, and makes effective what its Polygon stake list reflects unless it is short. Whatever
+// most of the voting power signs is kept, short of Ethereum's count or not: the signatures are
+// public, and Ethereum can accept the checkpoint from anyone who sends them.
 func (k *Keeper) recordSignedCheckpoint(ctx sdk.Context, msg *types.MsgCheckpoint, checkpoint types.Checkpoint) error {
 	// post-handlers apply the transaction voted on at the previous height
 	txHeight := ctx.BlockHeight() - 1
@@ -115,10 +155,12 @@ func (k *Keeper) recordSignedCheckpoint(ctx sdk.Context, msg *types.MsgCheckpoin
 		return err
 	}
 	signed := types.SignedCheckpoint{Checkpoint: checkpoint, SignData: signBytesWithList(msg, list), StakeList: list, Signatures: signatures.Signatures}
+	// counted before it is stored: Ethereum weighs it with the list of the checkpoint before it
+	signed.Short = k.fallsShort(ctx, signatures)
 
 	return errors.Join(
 		k.signedCheckpoints.Set(ctx, signedCheckpointKey(signed), signed),
-		k.stakeKeeper.ApplySignedStakeList(ctx, list),
+		k.applySignedListIf(ctx, !signed.Short, list),
 		k.rotateProposerIf(ctx, ahead),
 	)
 }
@@ -153,6 +195,8 @@ func (k *Keeper) acceptSignedCheckpoint(ctx context.Context, buffered *types.Che
 		*buffered = checkpoint
 
 		return ahead, errors.Join(
+			// Ethereum accepted it short by Heimdall's count: what its list reflects was not applied yet
+			k.applySignedListIf(ctx, candidate.Short, candidate.StakeList),
 			k.stakeKeeper.AcceptStakeList(ctx, candidate.StakeList),
 			k.acceptedStakeList.Set(ctx, candidate.StakeList),
 			k.removeAccepted(ctx, candidate, ahead),

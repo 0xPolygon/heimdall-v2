@@ -29,6 +29,8 @@ type stakingEnv struct {
 	signed   []stakeTypes.StakeList
 	accepted []stakeTypes.StakeList
 	weights  []stakeTypes.SignerWeight
+	// set to fail the count of what Ethereum weighs signatures with, and nothing else
+	weightsErr error
 	// the accepted list the stake module was last asked to weigh with
 	weighedWith *stakeTypes.StakeList
 	stakeErr    error
@@ -63,7 +65,7 @@ func (s *KeeperTestSuite) setupStaking() *stakingEnv {
 	})
 	s.stakeKeeper.EXPECT().CheckpointWeights(gomock.Any(), gomock.Any()).AnyTimes().DoAndReturn(func(_ context.Context, accepted *stakeTypes.StakeList) ([]stakeTypes.SignerWeight, error) {
 		env.weighedWith = accepted
-		return env.weights, env.stakeErr
+		return env.weights, errors.Join(env.stakeErr, env.weightsErr)
 	})
 
 	return env
@@ -81,8 +83,28 @@ func checkpointMsg(checkpoint types.Checkpoint) *types.MsgCheckpoint {
 	return types.NewMsgCheckpointBlock(checkpoint.Proposer, checkpoint.StartBlock, checkpoint.EndBlock, checkpoint.RootHash, checkpoint.RootHash, "1234")
 }
 
-// sign applies an approved checkpoint transaction that was in the block at txHeight.
+// sign applies an approved checkpoint transaction that was in the block at txHeight, whose
+// signers hold all of what Ethereum counts.
 func (e *stakingEnv) sign(checkpoint types.Checkpoint, txHeight int64) error {
+	keeper := e.s.checkpointKeeper
+	signatures, err := keeper.GetCheckpointSignatures(e.s.ctx)
+	if err == nil && len(signatures.Signatures) == 0 {
+		signatures = signaturesOf(1)
+		e.s.Require().NoError(keeper.SetCheckpointSignatures(e.s.ctx, signatures))
+	}
+	e.weights = nil
+	for _, signature := range signatures.Signatures {
+		e.weights = append(e.weights, stakeTypes.SignerWeight{Signer: common.BytesToAddress(signature.ValidatorAddress).Hex(), Weight: math.OneInt()})
+	}
+
+	return e.post(checkpointMsg(checkpoint), txHeight+1)
+}
+
+// signShort applies an approved checkpoint transaction that was in the block at txHeight, whose
+// signers hold nothing of what Ethereum counts.
+func (e *stakingEnv) signShort(checkpoint types.Checkpoint, txHeight int64) error {
+	e.weights = []stakeTypes.SignerWeight{{Signer: common.Address{0xee}.Hex(), Weight: math.OneInt()}}
+
 	return e.post(checkpointMsg(checkpoint), txHeight+1)
 }
 

@@ -7,9 +7,11 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/golang/mock/gomock"
+	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/0xPolygon/heimdall-v2/helper"
+	"github.com/0xPolygon/heimdall-v2/metrics"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
 	cmTypes "github.com/0xPolygon/heimdall-v2/x/chainmanager/types"
@@ -468,4 +470,70 @@ func (s *KeeperTestSuite) TestSigningAheadSurvivesExportAndImport() {
 	req.NoError(env.ackAs(a, first.Id+1))
 	req.Equal(b.RootHash, env.buffered().RootHash)
 	req.Len(env.signedCheckpoints(), 2)
+}
+
+// A checkpoint that most of the voting power signed is kept when its signers hold too little of
+// what Ethereum counts: Ethereum can accept what was signed. It is marked short, no other is
+// signed while it is, and what its list reflects waits, so that the leaving validators and old
+// keys Ethereum still counts for it can sign it again.
+func (s *KeeperTestSuite) TestShortCheckpointIsKept() {
+	req := s.Require()
+	env := s.setupStaking()
+	first := env.signAhead()
+	orig := helper.GetPurleyHeight()
+	s.T().Cleanup(func() { helper.SetPurleyHeight(orig) })
+	helper.SetPurleyHeight(1)
+
+	a := nextCheckpoint(first)
+	list := stakeListWith(2)
+	env.lists[19] = list
+	applied, shortfalls := len(env.signed), promtestutil.ToFloat64(metrics.CheckpointSignerShortfallTotal)
+	req.NoError(s.checkpointKeeper.SetCheckpointSignatures(s.ctx, signaturesOf(1, 2)))
+	req.NoError(env.signShort(a, 20))
+
+	waiting := env.signedCheckpoints()
+	req.Len(waiting, 1)
+	req.True(waiting[0].Short)
+	req.Equal(a.RootHash, waiting[0].Checkpoint.RootHash)
+	req.True(list.Equal(waiting[0].StakeList))
+	req.Equal(signaturesOf(1, 2).Signatures, waiting[0].Signatures)
+	req.Equal(a.RootHash, env.buffered().RootHash)
+	req.Equal(1, env.rotations)
+	req.Len(env.signed, applied, "the exits and key changes its list reflects stay held")
+	req.Equal(shortfalls+1, promtestutil.ToFloat64(metrics.CheckpointSignerShortfallTotal))
+
+	// no other checkpoint is proposed, voted for or signed, with the same blocks or others
+	for _, other := range []types.Checkpoint{nextCheckpoint(a), nextCheckpoint(first), testutil.GenRandCheckpoint(a.StartBlock, 99, a.Id)} {
+		_, err := s.msgServer.Checkpoint(s.ctx, checkpointMsg(other))
+		req.ErrorIs(err, types.ErrNoAck)
+		req.ErrorContains(err, "short of what Ethereum counts")
+		req.Equal(sidetxs.Vote_VOTE_NO, s.sideHandler(s.ctx, checkpointMsg(other)))
+		req.Error(env.sign(other, 30))
+	}
+	req.Len(env.signedCheckpoints(), 1)
+
+	// Ethereum accepts it all the same, from whoever sent it the signatures: Heimdall takes its
+	// list as accepted, and what the list reflects takes effect now
+	req.NoError(env.ackWaiting(a))
+	req.Empty(env.signedCheckpoints())
+	req.Len(env.signed, applied+1)
+	req.True(list.Equal(env.signed[applied]))
+	req.True(list.Equal(env.accepted[len(env.accepted)-1]))
+	accepted, err := s.checkpointKeeper.GetAcceptedStakeList(s.ctx)
+	req.NoError(err)
+	req.True(list.Equal(*accepted))
+
+	// a count that fails keeps the checkpoint too, as short
+	b := nextCheckpoint(a)
+	env.weightsErr = errors.New("unreadable stake")
+	req.NoError(env.post(checkpointMsg(b), 41))
+	env.weightsErr = nil
+	req.True(env.signedCheckpoints()[0].Short)
+	req.Len(env.signed, applied+1)
+
+	// what the list reflects cannot be applied at the ack: nothing is accepted
+	env.stakeErr = errors.New("stake module failed")
+	req.Error(env.ackWaiting(b))
+	env.stakeErr = nil
+	req.Len(env.signedCheckpoints(), 1)
 }

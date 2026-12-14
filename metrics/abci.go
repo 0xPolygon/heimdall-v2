@@ -175,15 +175,14 @@ var (
 		[]string{"threshold"},
 	)
 
-	// CheckpointSignerShortfallTotal counts approved checkpoints that were not finished because
-	// their signers held too little of what Ethereum will count. A steady rise means checkpoints
-	// are being proposed again and again without one reaching Ethereum.
+	// CheckpointSignerShortfallTotal counts checkpoints signed by signers that held too little of
+	// what Ethereum will count. Such a checkpoint is kept and signed again until they hold enough.
 	CheckpointSignerShortfallTotal = promauto.NewCounter(
 		prometheus.CounterOpts{
 			Namespace: Namespace,
 			Subsystem: "checkpoint",
 			Name:      "signer_shortfall_total",
-			Help:      "Number of approved checkpoints not finished because their signers held too little of the stake Ethereum counts",
+			Help:      "Number of checkpoints signed by signers that held too little of the stake Ethereum counts",
 		},
 	)
 

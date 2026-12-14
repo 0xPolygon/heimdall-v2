@@ -3453,8 +3453,8 @@ func TestPrepareProposal(t *testing.T) {
 var defaultFeeAmount = big.NewInt(10).Exp(big.NewInt(10), big.NewInt(15), nil).Int64()
 
 // From the native staking fork validators sign the checkpoint with the hash of the Polygon stake
-// list, and an approved checkpoint is finished only when its signers hold more than two thirds of
-// what Ethereum will count.
+// list. The transaction they signed for is finished whatever its signers hold of what Ethereum
+// will count: the checkpoint module keeps a checkpoint that falls short, and marks it.
 func TestFinishedCheckpointTx(t *testing.T) {
 	priv, app, ctx, _ := SetupAppWithABCICtx(t)
 
@@ -3475,18 +3475,6 @@ func TestFinishedCheckpointTx(t *testing.T) {
 	txs := [][]byte{txBytes}
 	var tx cmtTypes.Tx = txBytes
 	txHash := common.Bytes2Hex(tx.Hash())
-	approved := map[string]bool{txHash: true}
-
-	validator := app.StakeKeeper.GetAllValidators(ctx)[0]
-	votesBy := func(signer []byte, extension []byte) []abci.ExtendedVoteInfo {
-		return []abci.ExtendedVoteInfo{{
-			Validator:          abci.Validator{Address: signer},
-			NonRpVoteExtension: extension,
-			BlockIdFlag:        cmtproto.BlockIDFlagCommit,
-		}}
-	}
-	signer := common.HexToAddress(validator.Signer).Bytes()
-	stranger := common.Address{0x51}.Bytes()
 
 	legacy := packExtensionWithVote(msg.GetSideSignBytes())
 	withHash := packExtensionWithVote(app.checkpointSignBytes(ctx, forkHeight, msg))
@@ -3494,24 +3482,13 @@ func TestFinishedCheckpointTx(t *testing.T) {
 	require.Len(t, withHash, 225)
 	require.Equal(t, legacy, packExtensionWithVote(app.checkpointSignBytes(ctx, forkHeight-1, msg)))
 
-	// a transaction voted on in the block before the fork: the six fields, and no count
-	require.Equal(t, txHash, app.finishedCheckpointTx(ctx, forkHeight, txs, legacy, votesBy(stranger, legacy), approved))
-	require.Empty(t, app.finishedCheckpointTx(ctx, forkHeight, txs, withHash, votesBy(signer, withHash), approved),
-		"nobody signs the list hash for it")
+	// a transaction voted on in the block before the fork: the six fields
+	require.Equal(t, txHash, app.finishedCheckpointTx(ctx, forkHeight, txs, legacy))
+	require.Empty(t, app.finishedCheckpointTx(ctx, forkHeight, txs, withHash), "nobody signs the list hash for it")
 
-	// a transaction voted on in the fork block
-	shortfalls := promtestutil.ToFloat64(metrics.CheckpointSignerShortfallTotal)
-	require.Equal(t, txHash, app.finishedCheckpointTx(ctx, forkHeight+1, txs, withHash, votesBy(signer, withHash), approved))
-	require.Empty(t, app.finishedCheckpointTx(ctx, forkHeight+1, txs, legacy, votesBy(signer, legacy), approved),
-		"the six fields alone are no longer what is signed")
-	require.Equal(t, shortfalls, promtestutil.ToFloat64(metrics.CheckpointSignerShortfallTotal))
-
-	require.Empty(t, app.finishedCheckpointTx(ctx, forkHeight+1, txs, withHash, votesBy(stranger, withHash), approved),
-		"signed only by an address Ethereum counts nothing for")
-	require.Equal(t, shortfalls+1, promtestutil.ToFloat64(metrics.CheckpointSignerShortfallTotal))
-
-	// a checkpoint that was not approved is not counted: its post-handler does not run anyway
-	require.Equal(t, txHash, app.finishedCheckpointTx(ctx, forkHeight+1, txs, withHash, votesBy(stranger, withHash), map[string]bool{}))
+	// a transaction voted on in the fork block, with no look at who signed
+	require.Equal(t, txHash, app.finishedCheckpointTx(ctx, forkHeight+1, txs, withHash))
+	require.Empty(t, app.finishedCheckpointTx(ctx, forkHeight+1, txs, legacy), "the six fields alone are no longer what is signed")
 
 	// an unreadable stake list leaves the six fields, which no one else signs after the fork
 	listKey := append(append([]byte{}, stakeTypes.StakeListKey...), make([]byte, 8)...)
@@ -3549,14 +3526,8 @@ func TestResignTx(t *testing.T) {
 	txs := [][]byte{{0xff}, other, notOldest, resign}
 
 	signed := packExtensionWithVote(signData)
-	// its signatures add to the ones the checkpoint has: they need no majority on Ethereum
-	votes := []abci.ExtendedVoteInfo{{
-		Validator:          abci.Validator{Address: common.Address{0x51}.Bytes()},
-		NonRpVoteExtension: signed,
-		BlockIdFlag:        cmtproto.BlockIDFlagCommit,
-	}}
 	finished := func(height int64, txs [][]byte, extension []byte) string {
-		return app.finishedCheckpointTx(ctx.WithBlockHeight(height), height, txs, extension, votes, map[string]bool{resignHash: true})
+		return app.finishedCheckpointTx(ctx.WithBlockHeight(height), height, txs, extension)
 	}
 
 	require.Equal(t, signData, app.CheckpointKeeper.ResignBytes(ctx.WithBlockHeight(forkHeight), types.NewMsgCpResign(from, 7)))

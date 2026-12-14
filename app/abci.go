@@ -928,7 +928,7 @@ func (app *HeimdallApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlo
 		logger.Debug("Majority non-rp vote extension too short, skipping checkpoint signature storage",
 			"len", len(majorityExt))
 	} else {
-		checkpointTxHash = app.finishedCheckpointTx(ctx, req.Height, txs, majorityExt, extVoteInfo, approvedTxsMap)
+		checkpointTxHash = app.finishedCheckpointTx(ctx, req.Height, txs, majorityExt)
 		if checkpointTxHash == "" {
 			// majority VE doesn't match any checkpoint tx in the block, or we're using a dummy VE
 			logger.Debug("Majority non-rp vote extension does not match any checkpoint tx in block, skipping signature storage")
@@ -1024,12 +1024,11 @@ func (app *HeimdallApp) checkpointSignBytes(ctx sdk.Context, txHeight int64, msg
 	return signBytes
 }
 
-// finishedCheckpointTx returns the hash of the checkpoint transaction in the previous block that
-// most of the voting power signed, or "" when there is none. From the native staking fork an
-// approved checkpoint also needs signers that hold more than two thirds of what Ethereum will
-// count. One that falls short is not finished: its signatures are not stored, its post-handler
-// does not run, and it is proposed again.
-func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs [][]byte, majorityExt []byte, extVoteInfo []abci.ExtendedVoteInfo, approved map[string]bool) string {
+// finishedCheckpointTx returns the hash of the transaction in the previous block whose checkpoint
+// most of the voting power signed, new or signed again, or "" when there is none. What the
+// signers hold of Ethereum's count is not looked at here: the checkpoint module keeps a
+// checkpoint that falls short of it (see recordSignedCheckpoint).
+func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs [][]byte, majorityExt []byte) string {
 	// the transactions were voted on at the previous height
 	txHeight := height - 1
 	// the first byte of the extension is the vote
@@ -1039,20 +1038,8 @@ func (app *HeimdallApp) finishedCheckpointTx(ctx sdk.Context, height int64, txs 
 	if txHash == "" && helper.IsNativeStaking(txHeight) {
 		return app.resignTx(ctx, txs, majorityExt[1:])
 	}
-	if txHash == "" || !approved[txHash] || !helper.IsNativeStaking(txHeight) {
-		return txHash
-	}
 
-	signed, err := app.CheckpointKeeper.SignedByEthereumMajority(ctx, getCheckpointSignatures(height, majorityExt, extVoteInfo))
-	if err == nil && signed {
-		return txHash
-	}
-	if err == nil {
-		metrics.RecordCheckpointSignerShortfall()
-	}
-	app.Logger().Error("Not finishing a checkpoint whose signers are not known to hold enough of what Ethereum will count", "txHash", txHash, "error", err)
-
-	return ""
+	return txHash
 }
 
 // resignTx returns the hash of the transaction in the previous block that had the oldest waiting

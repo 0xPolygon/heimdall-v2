@@ -72,4 +72,8 @@ message SignedCheckpoint {
   // checkpoint again adds to them.
   repeated CheckpointSignature signatures = 4
       [ (gogoproto.nullable) = false, (amino.dont_omitempty) = true ];
+  // Set while the signers hold too little of what Ethereum counts for it to
+  // accept the checkpoint. It is signed again until they hold enough, and
+  // what its stake list reflects takes effect only then.
+  bool short = 5;
 }
