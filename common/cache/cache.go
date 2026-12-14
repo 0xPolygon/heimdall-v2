@@ -25,13 +25,21 @@ func NewCache[T any](defaultTTL time.Duration) *Cache[T] {
 }
 
 func (c *Cache[T]) Set(key string, value T) {
+	c.SetObserved(key, value, time.Now())
+}
+
+// SetObserved preserves the lifetime of a result promoted from another cache.
+func (c *Cache[T]) SetObserved(key string, value T, at time.Time) {
+	if at.IsZero() {
+		return
+	}
+	expiry := at.Add(c.ttl).UnixNano()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
-	c.items[key] = CacheItem[T]{
-		Value:      value,
-		Expiration: time.Now().Add(c.ttl).UnixNano(),
+	if old, ok := c.items[key]; ok && old.Expiration > expiry {
+		return
 	}
+	c.items[key] = CacheItem[T]{Value: value, Expiration: expiry}
 }
 
 func (c *Cache[T]) Get(key string) (T, error) {
@@ -47,7 +55,9 @@ func (c *Cache[T]) Get(key string) (T, error) {
 
 	if time.Now().UnixNano() > item.Expiration {
 		c.mu.Lock()
-		delete(c.items, key)
+		if c.items[key].Expiration == item.Expiration {
+			delete(c.items, key)
+		}
 		c.mu.Unlock()
 		return zero, errors.New("item expired")
 	}

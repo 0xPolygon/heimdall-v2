@@ -25,7 +25,7 @@ func addPeerServingFlags(cmd *cobra.Command) {
 	f.Uint64("peer-serving-peer-byte-burst", d.PeerBurstBytes, "Per-peer bulk byte burst ceiling, capped at one third of its pool family burst")
 	f.Uint64("peer-serving-peer-request-rate", d.PeerRequestsPerSecond, "Per-peer native work rate ceiling, capped at one third of its pool family rate")
 	f.Uint64("peer-serving-repeat-bytes", d.RepeatBytes, "Repeated-object bytes per peer per ten-second interval after one retry")
-	f.StringSlice("peer-serving-protected-ids", nil, "Additional node IDs sharing reserved headroom with persistent and private peers")
+	f.StringSlice("peer-serving-protected-ids", nil, "Additional node IDs sharing reserved headroom with persistent and private peers. These peers keep catch-up serving under load; other peers share the remaining catch-up capacity equally")
 }
 
 func installPeerServing(cmd *cobra.Command, ctx *server.Context, reg prometheus.Registerer) error {

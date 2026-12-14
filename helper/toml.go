@@ -51,6 +51,9 @@ clerk_poll_interval = "{{ .Custom.ClerkPollInterval }}"
 span_poll_interval = "{{ .Custom.SpanPollInterval }}"
 milestone_poll_interval = "{{ .Custom.MilestonePollInterval }}"
 enable_self_heal = "{{ .Custom.EnableSH }}"
+# Set to true to stop fetching L1 receipts when a side tx enters the mempool (votes still fetch).
+# Set it here and restart the node to apply (the usual HEIMDALL_* env variables do not set it).
+disable_mempool_receipt_prefetch = "{{ .Custom.DisableMempoolReceiptPrefetch }}"
 sh_state_synced_interval = "{{ .Custom.SHStateSyncedInterval }}"
 sh_stake_update_interval = "{{ .Custom.SHStakeUpdateInterval }}"
 sh_checkpoint_ack_interval = "{{ .Custom.SHCheckpointAckInterval }}"

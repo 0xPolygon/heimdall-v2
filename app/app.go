@@ -588,8 +588,9 @@ func (app *HeimdallApp) setAnteHandler(txConfig client.TxConfig, sideTxConfig si
 				SignModeHandler: txConfig.SignModeHandler(),
 				SigGasConsumer:  ante.DefaultSigVerificationGasConsumer,
 			},
-			SideTxConfig: sideTxConfig,
-			StakeKeeper:  &app.StakeKeeper,
+			SideTxConfig:    sideTxConfig,
+			StakeKeeper:     &app.StakeKeeper,
+			ReceiptPrefetch: app.requestReceiptsForTx,
 		},
 	)
 	if err != nil {
@@ -1158,4 +1159,12 @@ func (app *HeimdallApp) getHeimdallInfo(ctx context.Context, clientCtx client.Co
 	heimdallInfo["validator_voting_power"] = heimdallStatus.ValidatorInfo.VotingPower
 
 	return heimdallInfo, nil
+}
+
+// Close releases background vote RPCs before closing the application stores.
+func (app *HeimdallApp) Close() error {
+	if c, ok := app.caller.(*helper.ContractCaller); ok {
+		c.CloseVoteReads()
+	}
+	return app.BaseApp.Close()
 }
