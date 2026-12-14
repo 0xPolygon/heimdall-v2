@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"cosmossdk.io/math"
@@ -289,7 +290,16 @@ func (s *KeeperTestSuite) TestSignedCheckpointsAndAcks() {
 	req.NoError(err)
 	req.Nil(accepted)
 
-	// Ethereum accepts the one that was signed
+	// nor is an ack that names another proposer for the same blocks and root: that is not the
+	// checkpoint validators signed, and its list is not known
+	otherProposer := first
+	otherProposer.Proposer = "0x00000000000000000000000000000000000000f1"
+	req.ErrorContains(env.ack(otherProposer), "ack is not for checkpoint")
+	req.Len(env.signedCheckpoints(), 1)
+	req.Empty(env.accepted)
+
+	// Ethereum accepts the one that was signed, however the ack spells its proposer
+	first.Proposer = strings.ToUpper(first.Proposer)
 	req.NoError(env.ack(first))
 	stored, err := keeper.GetCheckpointByNumber(s.ctx, ackNumber)
 	req.NoError(err)

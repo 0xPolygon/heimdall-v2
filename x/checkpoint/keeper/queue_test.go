@@ -115,8 +115,11 @@ func (s *KeeperTestSuite) TestCheckpointsSignedAhead() {
 	req.Error(env.sign(nextCheckpoint(first), 31))
 	req.Len(env.signedCheckpoints(), 2)
 
-	// Ethereum accepts them in order
+	// Ethereum accepts them in order, each as it was signed
 	req.Error(env.ackWaiting(b))
+	otherProposer := a
+	otherProposer.Proposer = "0x00000000000000000000000000000000000000f1"
+	req.ErrorContains(env.ackWaiting(otherProposer), "ack is not for checkpoint")
 	req.Len(env.signedCheckpoints(), 2)
 	req.Len(env.accepted, 1)
 
@@ -535,8 +538,9 @@ func (s *KeeperTestSuite) TestSigningAheadStoreFailures() {
 		req.ErrorContains(postResign(), errStoreRead.Error(), name)
 
 		if name != "the params" {
-			_, err = keeper.SignedByEthereumMajority(s.ctx, types.CheckpointSignatures{})
+			enough, err := keeper.SignedByEthereumMajority(s.ctx, types.CheckpointSignatures{})
 			req.ErrorIs(err, errStoreRead, name)
+			req.False(enough, name)
 			req.ErrorContains(env.ackWaiting(a), errStoreRead.Error(), name)
 			req.Nil(keeper.ResignBytes(s.ctx, resign), name)
 		}

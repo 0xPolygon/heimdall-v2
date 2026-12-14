@@ -78,17 +78,27 @@ hash of the Polygon stake list as of the block before the checkpoint transaction
 `MsgCheckpoint` itself is unchanged.
 
 - Ethereum weighs a checkpoint's signatures with its own ledger and the list of the checkpoint it
-  accepted last. Heimdall finishes a checkpoint only when its signers hold more than two thirds
-  of that. One that falls short is proposed again (metric `CheckpointSignerShortfallTotal`).
-- Every signed checkpoint is kept with its signed bytes, list and signatures until an ack.
+  accepted last. Heimdall counts the same way when a checkpoint is signed.
+- Heimdall signs one checkpoint per number and keeps it, with its signed bytes, list and
+  signatures, until its ack. A signed checkpoint is never dropped or replaced: its signatures are
+  in the next block, and Ethereum takes a checkpoint from anyone who sends them.
+- A checkpoint whose signers hold two thirds of Heimdall's power but not more than two thirds of
+  Ethereum's count is kept as **short** (metric `CheckpointSignerShortfallTotal`). While one is
+  short the bridge does not submit it, no other checkpoint is signed, and the exits and key
+  changes its list reflects stay held, so those validators can still sign it. The current
+  proposer sends `MsgCpResign` with no wait. Validators sign the same bytes again, the new
+  signatures add to the stored ones, and the count is made again with the list of the checkpoint
+  before it. Once it passes, the checkpoint is short no more and what its list reflects takes
+  effect. If Ethereum accepts it while Heimdall counts it short, that takes effect at the ack.
 - Until Ethereum has accepted the first checkpoint signed since the fork, a checkpoint waits for
-  its ack and can be replaced after `checkpoint_buffer_time`, as before.
+  its ack. Past `checkpoint_buffer_time` it is signed again with `MsgCpResign`, not replaced.
 - After that, checkpoints are **signed ahead**: a new one continues the last signed one without
-  waiting for its ack. At most 16 wait. None is replaced. The buffer holds the oldest. The
-  proposer changes when a checkpoint is signed. An ack accepts the oldest only.
+  waiting for its ack. At most 16 wait. The buffer holds the oldest. The proposer changes when a
+  checkpoint is signed.
+- An ack accepts the oldest waiting checkpoint only, and only when its blocks, root and proposer
+  are the ones signed.
 - When the oldest waiting checkpoint is past `checkpoint_buffer_time`, the current proposer sends
-  `MsgCpResign`. Validators sign the same bytes again and the new signatures add to the stored
-  ones. No new checkpoint is signed while the oldest is overdue.
+  `MsgCpResign` for it. No new checkpoint is signed while the oldest is overdue.
 
 ## Queries
 
@@ -107,9 +117,10 @@ hash of the Polygon stake list as of the block before the checkpoint transaction
   event for the update.
 - A checkpoint is submitted with its signed bytes followed by the accepted stake list, the empty
   list until Ethereum has accepted one.
-- When checkpoints are signed ahead, the proposer's bridge proposes after the last signed one,
-  the current proposer submits the oldest waiting checkpoint after each ack, and asks for it to be
-  signed again when it is overdue.
+- When checkpoints are signed ahead, the proposer's bridge proposes after the last signed one.
+  The current proposer submits the oldest waiting checkpoint after each ack and each re-sign,
+  unless it is short, and asks for a re-sign of a short checkpoint at once and of the oldest when
+  it is overdue. Before checkpoints are signed ahead it proposes nothing while a signed one waits.
 - After its checkpoint is accepted, the proposer's bridge calls `bridgePolygonRewards()` on the
   StakeManager.
 

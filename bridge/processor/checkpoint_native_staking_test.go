@@ -15,6 +15,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
+	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -151,4 +152,40 @@ func TestBridgePolygonRewards(t *testing.T) {
 	run(hub, false, common.HexToAddress("0x01"), 0, nil)
 	run("", false, self, 0, nil)
 	run(hub, true, self, 0, nil)
+}
+
+// When a checkpoint is signed, the proposer's bridge does not send it to Ethereum if Heimdall
+// marked it short: the task ends, and Ethereum, for which this processor has no client, is not
+// asked.
+func TestShortCheckpointIsNotSubmitted(t *testing.T) {
+	// Not parallel: points the global helper config and client at a stub.
+	registry := codectypes.NewInterfaceRegistry()
+	checkpointtypes.RegisterInterfaces(registry)
+	cdc := codec.NewProtoCodec(registry)
+
+	msg := checkpointtypes.NewMsgCheckpointBlock("0x00000000000000000000000000000000000000f1", 0, 127, bytes.Repeat([]byte{0x22}, 32), bytes.Repeat([]byte{0x33}, 32), "137")
+	anyMsg, err := codectypes.NewAnyWithValue(msg)
+	require.NoError(t, err)
+	body, err := cdc.Marshal(&txtypes.TxBody{Messages: []*codectypes.Any{anyMsg}})
+	require.NoError(t, err)
+	authInfo, err := cdc.Marshal(&txtypes.AuthInfo{Fee: &txtypes.Fee{}})
+	require.NoError(t, err)
+	txBytes, err := cdc.Marshal(&txtypes.TxRaw{BodyBytes: body, AuthInfoBytes: authInfo})
+	require.NoError(t, err)
+
+	signData := append(msg.GetSideSignBytes(), bytes.Repeat([]byte{0x11}, 32)...)
+	var logs bytes.Buffer
+	cp := newStubbedCheckpointProcessor(t, cdc, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, util.SignedCheckpointsURL, r.URL.Path)
+		signed, err := cdc.MarshalJSON(&checkpointtypes.QuerySignedCheckpointsResponse{
+			SignedCheckpoints: []checkpointtypes.SignedCheckpoint{{SignData: signData, Short: true}},
+		})
+		require.NoError(t, err)
+		_, _ = w.Write(signed)
+	})
+	cp.Logger = log.NewLogger(&logs, log.ColorOption(false))
+	cp.queryTxBytesFromBlock = func(client.Context, []byte, int64) ([]byte, error) { return txBytes, nil }
+
+	require.NoError(t, cp.createAndSendCheckpointToRootChain(nil, 0, 127, 128, []byte{0xab, 0xcd}))
+	require.Contains(t, logs.String(), infoMsgCpNotSubmittingShort)
 }

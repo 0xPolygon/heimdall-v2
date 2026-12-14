@@ -471,6 +471,13 @@ func TestCheckpointData(t *testing.T) {
 	require.Equal(t, signData, signedData)
 	require.Equal(t, signData, calldata)
 
+	// a checkpoint Heimdall marked short of Ethereum's count gets nothing to submit
+	short := signed(&accepted)
+	short.SignedCheckpoints[1].Short = true
+	signedData, calldata = checkpointData(fields, short, true)
+	require.Equal(t, signData, signedData)
+	require.Nil(t, calldata)
+
 	// a checkpoint Heimdall holds no signed data for
 	unknown := bytes.Repeat([]byte{0xcc}, 192)
 	signedData, calldata = checkpointData(unknown, signed(&accepted), true)

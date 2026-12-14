@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
@@ -11,6 +12,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 
+	util "github.com/0xPolygon/heimdall-v2/common/hex"
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/metrics"
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
@@ -174,46 +176,32 @@ func signedCheckpointKey(signed types.SignedCheckpoint) string {
 
 // acceptSignedCheckpoint replaces the buffered checkpoint with the signed checkpoint that an ack
 // from Ethereum names, and records its Polygon stake list as the one Ethereum now holds. It
-// reports whether checkpoints were signed ahead of Ethereum before the ack. Then only the oldest
-// can have been accepted and the others keep waiting; otherwise the others replaced each other
-// and go. An ack for a signed checkpoint it cannot be for fails: Heimdall would not know which
-// list Ethereum weighs the next checkpoint with.
+// reports whether checkpoints were signed ahead of Ethereum before the ack. Ethereum accepts
+// checkpoints in order and Heimdall signs one per number, so the ack can only be for the oldest
+// that waits. An ack that differs from it fails, in its blocks, root or proposer: Ethereum holds
+// a checkpoint Heimdall does not know, and Heimdall cannot say which list it weighs the next
+// one with.
 func (k *Keeper) acceptSignedCheckpoint(ctx context.Context, buffered *types.Checkpoint, msg *types.MsgCpAck) (bool, error) {
 	signed, errSigned := k.GetSignedCheckpoints(ctx)
 	ahead, errAhead := k.isSignedAhead(ctx)
 	if err := errors.Join(errSigned, errAhead); err != nil || len(signed) == 0 {
 		return ahead, err
 	}
-	if ahead {
-		signed = signed[:1]
+
+	oldest := signed[0]
+	checkpoint := oldest.Checkpoint
+	if checkpoint.StartBlock != msg.StartBlock || checkpoint.EndBlock != msg.EndBlock || !bytes.Equal(checkpoint.RootHash, msg.RootHash) ||
+		util.FormatAddress(checkpoint.Proposer) != util.FormatAddress(msg.Proposer) {
+		return ahead, fmt.Errorf("ack is not for checkpoint %d, the signed checkpoint Ethereum is to accept next", checkpoint.Id)
 	}
 
-	for _, candidate := range signed {
-		checkpoint := candidate.Checkpoint
-		if checkpoint.StartBlock != msg.StartBlock || checkpoint.EndBlock != msg.EndBlock || !bytes.Equal(checkpoint.RootHash, msg.RootHash) {
-			continue
-		}
+	*buffered = checkpoint
 
-		*buffered = checkpoint
-
-		return ahead, errors.Join(
-			// Ethereum accepted it short by Heimdall's count: what its list reflects was not applied yet
-			k.applySignedListIf(ctx, candidate.Short, candidate.StakeList),
-			k.stakeKeeper.AcceptStakeList(ctx, candidate.StakeList),
-			k.acceptedStakeList.Set(ctx, candidate.StakeList),
-			k.removeAccepted(ctx, candidate, ahead),
-		)
-	}
-
-	return ahead, errors.New("ack is for none of the signed checkpoints it can be for")
-}
-
-// removeAccepted drops the accepted checkpoint from the signed ones, and with it the ones that
-// replaced each other when checkpoints were not signed ahead.
-func (k *Keeper) removeAccepted(ctx context.Context, accepted types.SignedCheckpoint, ahead bool) error {
-	if ahead {
-		return k.signedCheckpoints.Remove(ctx, signedCheckpointKey(accepted))
-	}
-
-	return k.signedCheckpoints.Clear(ctx, nil)
+	return ahead, errors.Join(
+		// Ethereum accepted it short by Heimdall's count: what its list reflects was not applied yet
+		k.applySignedListIf(ctx, oldest.Short, oldest.StakeList),
+		k.stakeKeeper.AcceptStakeList(ctx, oldest.StakeList),
+		k.acceptedStakeList.Set(ctx, oldest.StakeList),
+		k.signedCheckpoints.Remove(ctx, signedCheckpointKey(oldest)),
+	)
 }

@@ -206,8 +206,8 @@ func (k *Keeper) rotateProposerIf(ctx context.Context, rotate bool) error {
 	return k.stakeKeeper.IncrementAccum(ctx, 1)
 }
 
-// sortSignedCheckpoints orders signed checkpoints by number, and same-numbered ones, which
-// replaced each other before checkpoints were signed ahead, by what was signed.
+// sortSignedCheckpoints orders signed checkpoints by number. One is signed per number; imported
+// ones with the same number are ordered by what was signed.
 func sortSignedCheckpoints(signed []types.SignedCheckpoint) {
 	slices.SortFunc(signed, func(a, b types.SignedCheckpoint) int {
 		return cmp.Or(cmp.Compare(a.Checkpoint.Id, b.Checkpoint.Id), bytes.Compare(a.SignData, b.SignData))
