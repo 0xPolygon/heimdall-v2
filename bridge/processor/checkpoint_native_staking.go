@@ -3,6 +3,7 @@ package processor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -12,8 +13,15 @@ import (
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
+const infoMsgCpNotSubmittingShort = "CheckpointProcessor: not submitting a checkpoint that is short of what Ethereum counts, it is signed again first"
+
+// errCheckpointShort says a signed checkpoint is not submitted: by Heimdall's count its signers
+// hold too little of what Ethereum counts, and it is signed again first.
+var errCheckpointShort = errors.New("checkpoint is short of what Ethereum counts")
+
 // checkpointSubmission returns what validators signed for the checkpoint with the given fields,
-// and the data to submit it to Ethereum with.
+// and the data to submit it to Ethereum with. It fails with errCheckpointShort for a checkpoint
+// that Heimdall has marked short.
 func (cp *CheckpointProcessor) checkpointSubmission(fields []byte) (signedData, calldata []byte, err error) {
 	signed, err := cp.signedCheckpoints()
 	if err != nil {
@@ -21,6 +29,9 @@ func (cp *CheckpointProcessor) checkpointSubmission(fields []byte) (signedData, 
 	}
 
 	signedData, calldata = checkpointData(fields, signed, !helper.IsLegacyRootChain())
+	if calldata == nil {
+		return nil, nil, errCheckpointShort
+	}
 
 	return signedData, calldata, nil
 }
@@ -29,11 +40,14 @@ func (cp *CheckpointProcessor) checkpointSubmission(fields []byte) (signedData, 
 // bytes followed, when withList is set, by the Polygon stake list of the checkpoint Ethereum
 // accepted last, which it weighs the signatures with. Until it has accepted one, that is the empty
 // list. Heimdall holds no signed data for a checkpoint from before the native staking fork: its
-// fields are what was signed and what is submitted.
+// fields are what was signed and what is submitted. A checkpoint marked short gets no calldata.
 func checkpointData(fields []byte, signed *checkpointtypes.QuerySignedCheckpointsResponse, withList bool) (signedData, calldata []byte) {
 	for _, candidate := range signed.SignedCheckpoints {
 		if !bytes.HasPrefix(candidate.SignData, fields) {
 			continue
+		}
+		if candidate.Short {
+			return candidate.SignData, nil
 		}
 		return candidate.SignData, submissionCalldata(candidate.SignData, signed.AcceptedStakeList, withList)
 	}

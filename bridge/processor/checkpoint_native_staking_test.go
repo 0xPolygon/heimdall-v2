@@ -57,6 +57,17 @@ func TestCheckpointSubmission(t *testing.T) {
 	require.Equal(t, signData, signedData)
 	require.Equal(t, signData, calldata)
 
+	// a checkpoint Heimdall marked short is not submitted
+	short, err := cdc.MarshalJSON(&checkpointtypes.QuerySignedCheckpointsResponse{
+		SignedCheckpoints: []checkpointtypes.SignedCheckpoint{{SignData: signData, Short: true}},
+	})
+	require.NoError(t, err)
+	status, body = http.StatusOK, short
+	signedData, calldata, err = cp.checkpointSubmission(fields)
+	require.ErrorIs(t, err, errCheckpointShort)
+	require.Nil(t, signedData)
+	require.Nil(t, calldata)
+
 	// nothing is submitted on a guess of what was signed
 	status, body = http.StatusOK, []byte("{")
 	signedData, calldata, err = cp.checkpointSubmission(fields)

@@ -630,6 +630,10 @@ func (cp *CheckpointProcessor) createAndSendCheckpointToRootChain(checkpointCont
 
 	// side-tx data: what validators signed, and what Ethereum is given
 	signedData, calldata, err := cp.checkpointSubmission(sideMsg.GetSideSignBytes())
+	if errors.Is(err, errCheckpointShort) {
+		cp.Logger.Info(infoMsgCpNotSubmittingShort, "start", start, "end", end)
+		return nil
+	}
 	if err != nil {
 		cp.Logger.Error(errMsgCpFetchingSignedCheckpoints, "error", err)
 		return err

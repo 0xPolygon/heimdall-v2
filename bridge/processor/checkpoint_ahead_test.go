@@ -65,22 +65,41 @@ func TestAheadStart(t *testing.T) {
 	require.True(t, isOverdue(waiting[0].Checkpoint, signedAt.Add(bufferTime), bufferTime))
 
 	// the next checkpoint continues the last one signed
-	start, ok := aheadStart(waiting, signedAt, bufferTime)
+	start, ok := aheadStart(waiting, true, signedAt, bufferTime)
 	require.True(t, ok)
 	require.Equal(t, uint64(300), start)
 
-	// not while the oldest is overdue: it is signed again first
-	_, ok = aheadStart(waiting, signedAt.Add(bufferTime), bufferTime)
+	// not before checkpoints are signed ahead: the one that waits is not replaced
+	_, ok = aheadStart(waiting[:1], false, signedAt, bufferTime)
 	require.False(t, ok)
+
+	// not while the oldest is overdue: it is signed again first
+	_, ok = aheadStart(waiting, true, signedAt.Add(bufferTime), bufferTime)
+	require.False(t, ok)
+	number, ok := resignNumber(waiting, signedAt.Add(bufferTime), bufferTime)
+	require.True(t, ok)
+	require.Equal(t, uint64(7), number)
+	_, ok = resignNumber(waiting, signedAt, bufferTime)
+	require.False(t, ok)
+	_, ok = resignNumber(nil, signedAt, bufferTime)
+	require.False(t, ok)
+
+	// nor while the last one signed is short: that one is signed again, with no wait
+	waiting[1].Short = true
+	_, ok = aheadStart(waiting, true, signedAt, bufferTime)
+	require.False(t, ok)
+	number, ok = resignNumber(waiting, signedAt, bufferTime)
+	require.True(t, ok)
+	require.Equal(t, uint64(8), number)
 
 	// nor when as many wait as may
 	full := make([]checkpointtypes.SignedCheckpoint, checkpointtypes.MaxSignedCheckpoints)
 	for i := range full {
 		full[i] = waitingCheckpoint(uint64(i+1), uint64(i)*100, uint64(i)*100+99, signedAt)
 	}
-	_, ok = aheadStart(full, signedAt, bufferTime)
+	_, ok = aheadStart(full, true, signedAt, bufferTime)
 	require.False(t, ok)
-	_, ok = aheadStart(full[1:], signedAt, bufferTime)
+	_, ok = aheadStart(full[1:], true, signedAt, bufferTime)
 	require.True(t, ok)
 }
 
@@ -158,9 +177,13 @@ func TestProposeAhead(t *testing.T) {
 	// nothing waits: the next checkpoint follows from what Ethereum holds
 	require.False(t, f.cp.proposeAhead(checkpointContext, 5000))
 
-	// until Ethereum has accepted a list, signed checkpoints replace each other: none waits in line
+	// until Ethereum has accepted a list, no checkpoint is proposed while a signed one waits:
+	// it is not replaced
 	f.signed.SignedCheckpoints = []checkpointtypes.SignedCheckpoint{waitingCheckpoint(7, 100, 199, time.Now())}
-	require.False(t, f.cp.proposeAhead(checkpointContext, 5000))
+	require.True(t, f.cp.proposeAhead(checkpointContext, 5000))
+	require.Contains(t, f.logs.String(), notProposing)
+	require.Zero(t, f.broadcast.calls)
+	f.logs.Reset()
 
 	// the next one would start after the last signed, where Bor is not yet
 	f.wait(waitingCheckpoint(7, 100, 199, time.Now()), waitingCheckpoint(8, 200, 299, time.Now()))
@@ -243,6 +266,21 @@ func TestResignOverdue(t *testing.T) {
 		require.NotContains(t, f.logs.String(), asked)
 	}
 	require.Equal(t, 3, f.broadcast.calls)
+
+	// a checkpoint short of Ethereum's count is signed again with no wait, wherever it stands,
+	// and before checkpoints are signed ahead too
+	f.status, f.broadcast.response, f.broadcast.err = 0, &sdk.TxResponse{}, nil
+	short := waitingCheckpoint(8, 200, 299, time.Now())
+	short.Short = true
+	f.wait(waitingCheckpoint(7, 100, 199, time.Now()), short)
+	f.cp.resignOverdue(ctx, bufferTime)
+	require.Equal(t, checkpointtypes.NewMsgCpResign(f.self, 8), f.broadcast.last)
+
+	short.Checkpoint.Id = 1
+	f.signed = checkpointtypes.QuerySignedCheckpointsResponse{SignedCheckpoints: []checkpointtypes.SignedCheckpoint{short}}
+	f.cp.resignOverdue(ctx, bufferTime)
+	require.Equal(t, checkpointtypes.NewMsgCpResign(f.self, 1), f.broadcast.last)
+	require.Equal(t, 5, f.broadcast.calls)
 }
 
 func TestSendWaitingCheckpointToRootChain(t *testing.T) {
@@ -297,6 +335,13 @@ func TestSendWaitingCheckpointToRootChain(t *testing.T) {
 	f.wait(genesis)
 	ethereum(0).On("SendCheckpoint", mock.Anything, mock.Anything, mock.Anything, instance).Return(nil).Once()
 	require.NoError(t, run())
+
+	// a checkpoint Heimdall marked short is not submitted, and Ethereum is not asked
+	genesis.Short = true
+	f.wait(genesis)
+	f.cp.rootChain = mocks.NewIContractCaller(t)
+	require.NoError(t, run())
+	require.Contains(t, f.logs.String(), infoMsgCpNotSubmittingShort)
 
 	// no signature Heimdall holds is one Ethereum would count
 	f.wait(waitingCheckpoint(1, 0, 99, time.Now()))
