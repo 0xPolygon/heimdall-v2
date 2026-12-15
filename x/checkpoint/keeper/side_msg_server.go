@@ -3,6 +3,7 @@ package keeper
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
 	"github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
+	milestoneTypes "github.com/0xPolygon/heimdall-v2/x/milestone/types"
 )
 
 type sideMsgServer struct {
@@ -66,6 +68,30 @@ func (srv *sideMsgServer) PostTxHandler(methodName string) sidetxs.PostTxHandler
 	default:
 		return nil
 	}
+}
+
+// checkpointWithinFinalizedRange returns an error when endBlock is above the end
+// block of the last stored milestone, i.e. the checkpoint would cover bor blocks
+// that no milestone has finalized yet. Before the first milestone exists it allows
+// the checkpoint, so a fresh chain is unaffected. When no new milestones arrive,
+// the last stored one still bounds the checkpoint.
+func (srv *sideMsgServer) checkpointWithinFinalizedRange(ctx sdk.Context, endBlock uint64) error {
+	if srv.milestoneKeeper == nil {
+		// Not wired (only possible in isolated tests that build the keeper
+		// directly); nothing to check against.
+		return nil
+	}
+	lastMilestone, err := srv.milestoneKeeper.GetLastMilestone(ctx)
+	if err != nil {
+		if errors.Is(err, milestoneTypes.ErrNoMilestoneFound) {
+			return nil
+		}
+		return err
+	}
+	if endBlock > lastMilestone.EndBlock {
+		return fmt.Errorf("checkpoint end block %d is above last milestone end block %d", endBlock, lastMilestone.EndBlock)
+	}
+	return nil
 }
 
 // SideHandleMsgCheckpoint handles checkpoint message
@@ -160,6 +186,17 @@ func (srv *sideMsgServer) SideHandleMsgCheckpoint(ctx sdk.Context, sdkMsg sdk.Ms
 
 	if err = srv.ValidateCheckpointWindow(ctx, ctx.BlockHeight(), msg.StartBlock, msg.EndBlock); err != nil {
 		logger.Error("Invalid checkpoint window in checkpoint side handler", "startBlock", msg.StartBlock, "endBlock", msg.EndBlock, hmTypes.LogKeyError, err)
+		return sidetxs.Vote_VOTE_NO
+	}
+
+	// Refuse to sign a checkpoint that covers blocks no milestone has finalized:
+	// milestones are bor's finality, and a checkpoint is final once acknowledged
+	// on L1. This only changes the side-tx vote (no state change), so it needs no
+	// coordinated upgrade: VerifyVoteExtension does not re-run this handler, and
+	// once 2/3 of the voting power runs it such a checkpoint cannot reach the 2/3
+	// YES it needs to be buffered and submitted.
+	if err = srv.checkpointWithinFinalizedRange(ctx, msg.EndBlock); err != nil {
+		logger.Error("Checkpoint end is above the last finalized milestone", "endBlock", msg.EndBlock, hmTypes.LogKeyError, err)
 		return sidetxs.Vote_VOTE_NO
 	}
 
