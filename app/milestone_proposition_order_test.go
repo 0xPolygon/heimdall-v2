@@ -315,6 +315,7 @@ func TestExtendVote_ProposesWithManySideTxs(t *testing.T) {
 	require.NoError(t, app.MilestoneKeeper.AddMilestone(ctx, milestoneTypes.Milestone{MilestoneId: "1", StartBlock: 0, EndBlock: M, Hash: bor.headers[M].Hash().Bytes(), BorChainId: "test"}))
 	require.NoError(t, app.MilestoneKeeper.SetLastMilestoneBlock(ctx, M))
 
+	useBudgetDividedBy(t, timeScale)
 	// Each validator's own environment: a real helper.ContractCaller pointed at its L1 and Bor endpoints.
 	rtts := []time.Duration{2, 2, 2, 20, 20, 20, 20, 20, 20, 20}
 	callers := make([]*helper.ContractCaller, len(validators))
@@ -444,7 +445,7 @@ func TestMilestoneFirst_SlowSideTx_Legacy(t *testing.T) {
 // hangs must not use the whole budget. Every validator must still vote on the side tx.
 func TestMilestoneFirst_SlowBorKeepsSideTxVotes(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoadedHeight(t, 1, 0, scaled(2*time.Millisecond), scaled(2*time.Second), purley)
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond / slowBorBudgetDiv, borDelay: 2 * time.Second / slowBorBudgetDiv, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withSideVote, "purley=%v: every validator must vote on the side tx when Bor is slow", purley)
 	}
 }
@@ -462,10 +463,11 @@ func TestMilestoneFirst_SlowBorNoSideTxsKeepsProposition(t *testing.T) {
 	}
 }
 
+// The slow-Bor tests divide the budget by slowBorBudgetDiv, not timeScale. Setup and signing
+// don't scale with the budget: on a loaded runner they used up the 100 ms window between half and
+// all of a quarter budget, and the 25 ms side-tx slice left after a quarter-budget milestone cap.
 // slowBorDelay makes one proposition's Bor round trips take more than half of the ExtendVote
-// budget but well under all of it. Setup and signing don't scale with the budget, and on a loaded
-// runner they used up the 100 ms window between half and all of a budget divided by 4, so this test
-// divides the budget by less.
+// budget but well under all of it.
 const (
 	slowBorBudgetDiv = 2
 	slowBorDelay     = 250 * time.Millisecond / slowBorBudgetDiv
@@ -476,7 +478,7 @@ const (
 // validator must still vote on the side tx.
 func TestMilestoneFirst_SlowBorAndSlowPrefetchKeepSideTxVotes(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoaded(t, loadOpts{nTx: 1, rtt: scaled(2 * time.Millisecond), borDelay: scaled(2 * time.Second), batch: scaled(2 * time.Second), purley: purley})
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond / slowBorBudgetDiv, borDelay: 2 * time.Second / slowBorBudgetDiv, batch: 2 * time.Second / slowBorBudgetDiv, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withSideVote, "purley=%v: prefetch must leave time for side handlers", purley)
 	}
 }
@@ -585,7 +587,7 @@ type loadOpts struct {
 
 func runLoadedHeight(t *testing.T, nTx, plainTxs int, rtt, borDelay time.Duration, purley bool) loadResult {
 	t.Helper()
-	return runLoaded(t, loadOpts{nTx: nTx, plainTxs: plainTxs, rtt: rtt, borDelay: borDelay, purley: purley})
+	return runLoaded(t, loadOpts{nTx: nTx, plainTxs: plainTxs, rtt: rtt, borDelay: borDelay, purley: purley, budgetDiv: timeScale})
 }
 
 func runLoaded(t *testing.T, o loadOpts) loadResult {
