@@ -13,6 +13,7 @@ import (
 // ModuleName is used for logging to identify which module is performing the validation.
 type ReceiptValidationParams struct {
 	TxHash         []byte
+	LogIndex       *uint64
 	MsgBlockNumber uint64
 	Confirmations  uint64
 	ModuleName     string
@@ -27,6 +28,9 @@ func FetchAndValidateReceipt(
 	params ReceiptValidationParams,
 	logger log.Logger,
 ) *ethTypes.Receipt {
+	if params.LogIndex != nil && isVoteReceiptsCtx(ctx) {
+		ctx = context.WithValue(ctx, receiptLogKey{}, *params.LogIndex)
+	}
 	receipt, err := RunIsolated(func() (*ethTypes.Receipt, error) {
 		return contractCaller.GetConfirmedTxReceipt(
 			ctx,

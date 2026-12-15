@@ -18,6 +18,8 @@ import (
 	"cosmossdk.io/math"
 	abci "github.com/cometbft/cometbft/abci/types"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
 	"github.com/ethereum/go-ethereum/common"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
@@ -29,6 +31,7 @@ import (
 	helpermocks "github.com/0xPolygon/heimdall-v2/helper/mocks"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	borTypes "github.com/0xPolygon/heimdall-v2/x/bor/types"
+	clerkTypes "github.com/0xPolygon/heimdall-v2/x/clerk/types"
 	milestoneTypes "github.com/0xPolygon/heimdall-v2/x/milestone/types"
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 	topUpTypes "github.com/0xPolygon/heimdall-v2/x/topup/types"
@@ -77,35 +80,48 @@ func (b *borSim) GetBorChainBlockInfoInBatch(_ context.Context, start, end int64
 	return hs, tds, as, nil
 }
 
-// timeScale shortens the ExtendVote budget and every simulated delay in these tests by the same
-// factor, so they keep the production ratios at a fraction of the wall time.
+// timeScale shortens the simulated delays in these tests. Delays only need to stay on the
+// same side of the ExtendVote windows they are compared with, so most tests run on the
+// production budget with scaled delays.
 const timeScale = 4
 
 func scaled(d time.Duration) time.Duration { return d / timeScale }
 
 // The production values, read at package init before any test changes them.
 var (
-	productionExtendVoteBudget = extendVoteBudget
-	productionPrefetchTimeout  = prefetchReceiptsTimeout
+	productionExtendVoteBudget      = extendVoteBudget
+	productionPrefetchTimeout       = prefetchReceiptsTimeout
+	productionSideTxWindow          = sideTxWindow
+	productionSideTxMinSlice        = sideTxMinSlice
+	productionVoteWithSideTxsBudget = voteWithSideTxsBudget
+	productionMilestoneWithSideTxs  = milestoneWithSideTxsBudget
+	productionSideTxAfterWindow     = sideTxAfterWindow
 )
 
-// useScaledBudget runs the test on the scaled ExtendVote budget and receipt prefetch timeout.
-func useScaledBudget(t *testing.T) {
-	t.Helper()
-	useBudgetDividedBy(t, timeScale)
-}
-
+// useBudgetDividedBy divides the ExtendVote budget and every window derived from it by div,
+// so they keep their production ratios.
 func useBudgetDividedBy(t *testing.T, div time.Duration) {
 	t.Helper()
-	origBudget, origPrefetch := extendVoteBudget, prefetchReceiptsTimeout
-	t.Cleanup(func() { extendVoteBudget, prefetchReceiptsTimeout = origBudget, origPrefetch })
+	orig := []time.Duration{extendVoteBudget, prefetchReceiptsTimeout, sideTxWindow, sideTxMinSlice, voteWithSideTxsBudget, milestoneWithSideTxsBudget, sideTxAfterWindow}
+	t.Cleanup(func() {
+		extendVoteBudget, prefetchReceiptsTimeout, sideTxWindow, sideTxMinSlice = orig[0], orig[1], orig[2], orig[3]
+		voteWithSideTxsBudget, milestoneWithSideTxsBudget, sideTxAfterWindow = orig[4], orig[5], orig[6]
+	})
 	extendVoteBudget, prefetchReceiptsTimeout = productionExtendVoteBudget/div, productionPrefetchTimeout/div
+	sideTxWindow, sideTxMinSlice = productionSideTxWindow/div, productionSideTxMinSlice/div
+	voteWithSideTxsBudget, milestoneWithSideTxsBudget = productionVoteWithSideTxsBudget/div, productionMilestoneWithSideTxs/div
+	sideTxAfterWindow = productionSideTxAfterWindow / div
 }
 
-// The scaled tests keep the production ratio between the ExtendVote budget and the receipt prefetch.
+// The divided budgets keep the production ratios between the ExtendVote windows.
 func TestExtendVoteTimingProductionValues(t *testing.T) {
 	require.Equal(t, 800*time.Millisecond, productionExtendVoteBudget)
 	require.Equal(t, 500*time.Millisecond, productionPrefetchTimeout)
+	require.Equal(t, 250*time.Millisecond, productionSideTxWindow)
+	require.Equal(t, 100*time.Millisecond, productionSideTxMinSlice)
+	require.Equal(t, 300*time.Millisecond, productionVoteWithSideTxsBudget)
+	require.Equal(t, productionExtendVoteBudget/2, productionMilestoneWithSideTxs)
+	require.Equal(t, 25*time.Millisecond, productionSideTxAfterWindow)
 }
 
 // sleepCtx waits d, or until the client gives up on the request. It reports whether d elapsed.
@@ -133,12 +149,23 @@ func fakeL1(t *testing.T, rtt time.Duration) *httptest.Server {
 // fakeL1WithBatchDelay is fakeL1 where a batch request (the receipt prefetch) waits
 // batchDelay more than a single request.
 func fakeL1WithBatchDelay(t *testing.T, rtt, batchDelay time.Duration) *httptest.Server {
+	return fakeL1WithHead(t, rtt, batchDelay, 0x5a)
+}
+
+// fakeL1WithHead is fakeL1WithBatchDelay with the head (and finalized) block number set; the
+// receipts are in block 100, so head >= 100 makes them final.
+func fakeL1WithHead(t *testing.T, rtt, batchDelay time.Duration, head uint64) *httptest.Server {
+	return fakeL1WithLogs(t, rtt, batchDelay, head, "[]")
+}
+
+// fakeL1WithLogs is fakeL1WithHead whose receipts carry logsJSON (a JSON array of logs).
+func fakeL1WithLogs(t *testing.T, rtt, batchDelay time.Duration, head uint64, logsJSON string) *httptest.Server {
 	zero32 := "0x" + strings.Repeat("0", 64)
 	bloom := "0x" + strings.Repeat("0", 512)
-	header := fmt.Sprintf(`{"parentHash":%q,"sha3Uncles":%q,"miner":"0x0000000000000000000000000000000000000000","stateRoot":%q,"transactionsRoot":%q,"receiptsRoot":%q,"logsBloom":%q,"difficulty":"0x0","number":"0x5a","gasLimit":"0x1c9c380","gasUsed":"0x0","timestamp":"0x1","extraData":"0x","mixHash":%q,"nonce":"0x0000000000000000","baseFeePerGas":"0x1","hash":%q}`,
-		zero32, zero32, zero32, zero32, zero32, bloom, zero32, zero32)
+	header := fmt.Sprintf(`{"parentHash":%q,"sha3Uncles":%q,"miner":"0x0000000000000000000000000000000000000000","stateRoot":%q,"transactionsRoot":%q,"receiptsRoot":%q,"logsBloom":%q,"difficulty":"0x0","number":"0x%x","gasLimit":"0x1c9c380","gasUsed":"0x0","timestamp":"0x1","extraData":"0x","mixHash":%q,"nonce":"0x0000000000000000","baseFeePerGas":"0x1","hash":%q}`,
+		zero32, zero32, zero32, zero32, zero32, bloom, head, zero32, zero32)
 	receipt := func(i int) string {
-		return fmt.Sprintf(`{"blockNumber":"0x64","status":"0x1","cumulativeGasUsed":"0x5208","gasUsed":"0x5208","logsBloom":%q,"logs":[],"transactionHash":"0x%064x"}`, bloom, i+1)
+		return fmt.Sprintf(`{"blockNumber":"0x64","status":"0x1","cumulativeGasUsed":"0x5208","gasUsed":"0x5208","logsBloom":%q,"logs":%s,"transactionHash":"0x%064x"}`, bloom, logsJSON, i+1)
 	}
 	type req struct {
 		ID     json.RawMessage `json:"id"`
@@ -244,7 +271,6 @@ func fakeBorRPC(t *testing.T, bor *borSim, mu *sync.Mutex, delay time.Duration) 
 // Every block carries 49 ordinary MsgTopupTx side txs.
 func TestExtendVote_ProposesWithManySideTxs(t *testing.T) {
 	const M = uint64(100)
-	useScaledBudget(t)
 	helper.SetPhuketHardforkHeight(1)
 	helper.SetZurichHardforkHeight(1)
 	origIthaca, origRio := helper.GetIthacaHeight(), helper.GetRioHeight()
@@ -438,7 +464,7 @@ func TestMilestoneFirst_SlowBorNoSideTxsKeepsProposition(t *testing.T) {
 
 // slowBorDelay makes one proposition's Bor round trips take more than half of the ExtendVote
 // budget but well under all of it. Setup and signing don't scale with the budget, and on a loaded
-// runner they used up the 100 ms window between half and all of a timeScale budget, so this test
+// runner they used up the 100 ms window between half and all of a budget divided by 4, so this test
 // divides the budget by less.
 const (
 	slowBorBudgetDiv = 2
@@ -455,7 +481,85 @@ func TestMilestoneFirst_SlowBorAndSlowPrefetchKeepSideTxVotes(t *testing.T) {
 	}
 }
 
-type loadResult struct{ withProp, withSideVote int }
+// A validator whose L1 answers in 900ms must still send its vote, with the milestone, before
+// the commit window closes: side-tx work stops at sideTxWindow and the slow side tx is left
+// unvoted (not voted NO), so ExtendVote returns long before the 800ms budget.
+func TestSideTxWindow_SlowL1VoteLeavesEarlyWithMilestone(t *testing.T) {
+	for _, purley := range []bool{false, true} {
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 900 * time.Millisecond, borDelay: 2 * time.Millisecond, batch: 900 * time.Millisecond, purley: purley})
+		requireAllPropose(t, r)
+		require.Equal(t, 0, r.withSideVote, "purley=%v: a side tx still waiting on L1 at the window end must stay unvoted", purley)
+		require.Less(t, r.maxElapsed, sideTxWindow+150*time.Millisecond, "purley=%v: ExtendVote must return near the side-tx window, not the budget", purley)
+	}
+}
+
+// The L1 fetch outlives the vote: the first ExtendVote leaves the slow side tx unvoted, its fetch
+// keeps running, and a later vote on the same caller finds the receipt ready and votes at once.
+func TestSideTxWindow_SlowL1FetchServesTheNextVote(t *testing.T) {
+	r := runLoaded(t, loadOpts{nTx: 1, rtt: 500 * time.Millisecond, borDelay: 2 * time.Millisecond, batch: 500 * time.Millisecond, revote: 900 * time.Millisecond, l1Head: 200})
+	requireAllPropose(t, r)
+	require.Equal(t, 0, r.withSideVote, "first vote: L1 is slower than the window")
+	require.Equal(t, 10, r.revoteSideVote, "next vote: the receipt fetched in the background is used")
+	require.Less(t, r.revoteMaxElapsed, sideTxWindow, "next vote must not wait on L1 again")
+}
+
+// With side txs in the block, slow Bor and slow L1 together must still not push the vote past
+// the milestone cap plus the side-tx slice: the milestone step stops at its cap, and the slice
+// given after the failed proposition is short.
+func TestSideTxWindow_SlowBorAndSlowL1StayInsideVoteBudget(t *testing.T) {
+	for _, purley := range []bool{false, true} {
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 900 * time.Millisecond, borDelay: 2 * time.Second, batch: 900 * time.Millisecond, purley: purley})
+		require.Less(t, r.maxElapsed, milestoneWithSideTxsBudget+sideTxMinSlice+sideTxAfterWindow+60*time.Millisecond, "purley=%v: the vote must leave by the milestone cap plus the side-tx slice", purley)
+	}
+}
+
+// Bor answering in 250-400 ms with a fast L1: the milestone still gets the time #62 gave it
+// (half of the budget), so every validator includes it, as before this change. Only the side
+// txs are cut at their window.
+func TestSideTxWindow_SlowishBorKeepsMilestone(t *testing.T) {
+	for _, purley := range []bool{false, true} {
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond, borDelay: 130 * time.Millisecond, batch: 2 * time.Millisecond, purley: purley})
+		requireAllPropose(t, r)
+		require.Less(t, r.maxElapsed, milestoneWithSideTxsBudget+60*time.Millisecond, "purley=%v", purley)
+	}
+}
+
+// When a slow Bor makes the milestone step end after the side-tx window, side txs whose receipts
+// are already in memory are still voted (in the grace right after the milestone): the next vote
+// finds the receipts fetched in the background and votes them although Bor is still slow.
+func TestSideTxWindow_SlowMilestoneStillVotesStoredReceipts(t *testing.T) {
+	r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond, borDelay: 150 * time.Millisecond, batch: 2 * time.Millisecond, revote: 900 * time.Millisecond, l1Head: 200, event: true})
+	requireAllPropose(t, r)
+	require.Equal(t, 10, r.revoteYes, "receipts in memory are voted YES after a slow milestone")
+}
+
+// A clerk event record backed by a valid StateSynced log gets YES from every validator when L1
+// is fast: the fixture really exercises the YES path.
+func TestSideTxWindow_EventRecordVotesYesWithFastL1(t *testing.T) {
+	r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond, borDelay: 2 * time.Millisecond, l1Head: 200, event: true})
+	require.Equal(t, 10, r.withYes, "a valid event with a final receipt must get YES")
+}
+
+// With L1 slower than the window, the first vote leaves the event unvoted; the fetch keeps
+// running in the background and the next vote reads the stored, final receipt and votes YES at
+// once, without waiting on L1 again.
+func TestSideTxWindow_StoredReceiptGivesYesOnNextVote(t *testing.T) {
+	r := runLoaded(t, loadOpts{nTx: 1, rtt: 500 * time.Millisecond, borDelay: 2 * time.Millisecond, batch: 500 * time.Millisecond,
+		revote: 900 * time.Millisecond, l1Head: 200, event: true})
+	require.Equal(t, 0, r.withSideVote, "first vote: L1 is slower than the window, the event stays unvoted")
+	require.Equal(t, 10, r.revoteYes, "next vote: YES from the stored receipt")
+	require.Less(t, r.revoteMaxElapsed, sideTxWindow, "next vote must not wait on L1 again")
+}
+
+type loadResult struct {
+	withProp, withSideVote int
+	maxElapsed             time.Duration
+	// revote: a second ExtendVote on the same caller, o.revote after the first.
+	revoteSideVote   int
+	revoteMaxElapsed time.Duration
+	// withYes / revoteYes: validators whose first / second vote has a YES side-tx response.
+	withYes, revoteYes int
+}
 
 func requireAllPropose(t *testing.T, r loadResult) {
 	t.Helper()
@@ -470,7 +574,12 @@ type loadOpts struct {
 	nTx, plainTxs        int
 	rtt, borDelay, batch time.Duration
 	purley               bool
-	// budgetDiv divides the ExtendVote budget and prefetch timeout instead of timeScale.
+	revote               time.Duration
+	l1Head               uint64 // 0: the default head (receipts not final)
+	// event: the side txs are clerk event records backed by a valid StateSynced log, so a
+	// validator with the receipt votes YES (topups in the default fixture can only get NO).
+	event bool
+	// budgetDiv, when set, divides the ExtendVote budget and its windows (useBudgetDividedBy).
 	budgetDiv time.Duration
 }
 
@@ -483,10 +592,9 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 	t.Helper()
 	nTx, plainTxs, rtt, borDelay, purley := o.nTx, o.plainTxs, o.rtt, o.borDelay, o.purley
 	const M = uint64(100)
-	if o.budgetDiv == 0 {
-		o.budgetDiv = timeScale
+	if o.budgetDiv > 0 {
+		useBudgetDividedBy(t, o.budgetDiv)
 	}
-	useBudgetDividedBy(t, o.budgetDiv)
 	submitter, app, ctx, valKeys := SetupAppWithABCICtxAndValidators(t, 10)
 	// Activate Purley (and the live forks) only for the tested height, after app setup.
 	compact := int64(0)
@@ -517,6 +625,13 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 	seq := app.AccountKeeper.GetAccount(ctx, submitter.PubKey().Address().Bytes()).GetSequence()
 	l1Tx := common.HexToHash("0x6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9")
 	var padding [][]byte
+	logsJSON := "[]"
+	if o.event {
+		var err error
+		padding, logsJSON, err = buildEventRecordTxs(t, app, ctx, submitter, seq, l1Tx, nTx)
+		require.NoError(t, err)
+		nTx = 0
+	}
 	for i := 0; i < nTx; i++ {
 		bz, err := buildSignedTxWithSequence(&topUpTypes.MsgTopupTx{Proposer: me, User: me, Fee: ante.DefaultFeeWantedPerTx[0].Amount.Add(math.NewInt(1)),
 			TxHash: l1Tx.Bytes(), LogIndex: uint64(i), BlockNumber: 100}, ctx, submitter, app, seq+uint64(i))
@@ -536,7 +651,11 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 	e := int64(M) + 1
 	var r loadResult
 	for i := range validators {
-		l1 := fakeL1WithBatchDelay(t, rtt, o.batch)
+		head := o.l1Head
+		if head == 0 {
+			head = 0x5a
+		}
+		l1 := fakeL1WithLogs(t, rtt, o.batch, head, logsJSON)
 		t.Cleanup(l1.Close)
 		cc, err := helper.NewContractCaller()
 		require.NoError(t, err)
@@ -548,11 +667,20 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 		cc.BorChainRPCClient, cc.BorChainClient, cc.BorChainTimeout = borrc, ethclient.NewClient(borrc), 5*time.Second
 		app.caller = cc
 		app.TopupKeeper.SetContractCaller(cc)
+		app.ClerkKeeper.SetContractCaller(cc)
 		app.BorKeeper.SetContractCaller(cc)
 		app.MilestoneKeeper.IContractCaller = cc
+		if o.revote > 0 {
+			// Steady state: the store already knows a finalized number before the first vote
+			// (cold start is covered by the store's own tests).
+			require.True(t, cc.WarmReceiptStore())
+			time.Sleep(rtt + 200*time.Millisecond)
+		}
 
+		evStart := time.Now()
 		res, err := app.ExtendVoteHandler()(ctx.WithBlockHeight(e), &abci.RequestExtendVote{Txs: append([][]byte{prevCommit}, padding...), Height: e, Hash: blockHash})
 		require.NoError(t, err)
+		r.maxElapsed = max(r.maxElapsed, time.Since(evStart))
 		vr, err := app.VerifyVoteExtensionHandler()(ctx.WithBlockHeight(e), &abci.RequestVerifyVoteExtension{
 			Height: e, Hash: blockHash, ValidatorAddress: common.FromHex(validators[i].Signer),
 			VoteExtension: res.VoteExtension, NonRpVoteExtension: res.NonRpExtension,
@@ -566,9 +694,75 @@ func runLoaded(t *testing.T, o loadOpts) loadResult {
 		}
 		if len(ve.SideTxResponses) > 0 {
 			r.withSideVote++
+			if ve.SideTxResponses[0].Result == sidetxs.Vote_VOTE_YES {
+				r.withYes++
+			}
+		}
+		if o.revote > 0 {
+			time.Sleep(o.revote)
+			start2 := time.Now()
+			res2, err := app.ExtendVoteHandler()(ctx.WithBlockHeight(e), &abci.RequestExtendVote{Txs: append([][]byte{prevCommit}, padding...), Height: e, Hash: blockHash})
+			require.NoError(t, err)
+			r.revoteMaxElapsed = max(r.revoteMaxElapsed, time.Since(start2))
+			var ve2 sidetxs.VoteExtension
+			require.NoError(t, ve2.Unmarshal(res2.VoteExtension))
+			if len(ve2.SideTxResponses) > 0 {
+				r.revoteSideVote++
+				if ve2.SideTxResponses[0].Result == sidetxs.Vote_VOTE_YES {
+					r.revoteYes++
+				}
+			}
 		}
 	}
 	t.Logf("purley=%v, %d side txs, L1 rtt %s, Bor delay %s: %d/10 propose, %d/10 vote on side txs",
 		purley, nTx, rtt, borDelay, r.withProp, r.withSideVote)
 	return r
+}
+
+// buildEventRecordTxs signs n clerk event records (ids 1..n, log indexes 0..n-1) for l1Tx and
+// returns them with the JSON logs of a receipt that proves them (StateSynced from the
+// configured StateSender, receipt block 100).
+func buildEventRecordTxs(t *testing.T, app *HeimdallApp, ctx sdk.Context, submitter cryptotypes.PrivKey, seq uint64, l1Tx common.Hash, n int) ([][]byte, string, error) {
+	t.Helper()
+	params, err := app.ChainManagerKeeper.GetParams(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	cp := params.ChainParams
+	cc, err := helper.NewContractCaller()
+	if err != nil {
+		return nil, "", err
+	}
+	ev := cc.StateSenderABI.Events["StateSynced"]
+	target := common.HexToAddress("0x00000000000000000000000000000000000000aa")
+	data := []byte{0xde, 0xad}
+	packed, err := ev.Inputs.NonIndexed().Pack(data)
+	if err != nil {
+		return nil, "", err
+	}
+	zero32 := "0x" + strings.Repeat("0", 64)
+	var txs [][]byte
+	var logs []string
+	for i := 0; i < n; i++ {
+		id := uint64(i + 1)
+		msg := &clerkTypes.MsgEventRecord{
+			From:            submitter.PubKey().Address().String(),
+			TxHash:          l1Tx.Hex(),
+			LogIndex:        uint64(i),
+			BlockNumber:     100,
+			ContractAddress: target.Hex(),
+			Data:            data,
+			Id:              id,
+			ChainId:         cp.BorChainId,
+		}
+		bz, err := buildSignedTxWithSequence(msg, ctx, submitter, app, seq+uint64(i))
+		if err != nil {
+			return nil, "", err
+		}
+		txs = append(txs, bz)
+		logs = append(logs, fmt.Sprintf(`{"address":%q,"topics":[%q,%q,%q],"data":"0x%x","blockNumber":"0x64","transactionHash":%q,"transactionIndex":"0x0","blockHash":%q,"logIndex":"0x%x","removed":false}`,
+			common.HexToAddress(cp.StateSenderAddress).Hex(), ev.ID.Hex(), common.BigToHash(new(big.Int).SetUint64(id)).Hex(),
+			common.BytesToHash(target.Bytes()).Hex(), packed, l1Tx.Hex(), zero32, i))
+	}
+	return txs, "[" + strings.Join(logs, ",") + "]", nil
 }
