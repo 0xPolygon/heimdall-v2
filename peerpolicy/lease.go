@@ -14,7 +14,9 @@ type lease struct {
 	pool                       *pool
 	obj                        *object
 	memory, bytes              uint64
+	byteFloor                  float64
 	repeat, prepared, finished bool
+	handedOff                  bool
 	state                      bool
 	observe                    bool
 }
@@ -55,6 +57,24 @@ func (l *lease) Prepare(bytes uint64) bool {
 	return true
 }
 
+func (l *lease) HandedOff() {
+	g := l.g
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if l.finished || !l.prepared || l.handedOff {
+		return
+	}
+	l.handedOff = true
+	l.releaseSlot()
+}
+
+func (l *lease) releaseSlot() {
+	l.pool.inflight--
+	if l.state {
+		l.pool.stateInflight--
+	}
+}
+
 func (l *lease) Finish(written bool) {
 	g := l.g
 	g.mu.Lock()
@@ -63,12 +83,23 @@ func (l *lease) Finish(written bool) {
 		return
 	}
 	l.finished = true
+	l.releaseCharges()
+	if written && l.prepared {
+		l.recordWritten()
+	} else {
+		l.recordIncomplete()
+	}
+}
+
+func (l *lease) releaseCharges() {
 	l.pool.memory -= l.memory
 	*l.peerMemory -= l.memory
-	l.pool.inflight--
+	if !l.handedOff {
+		l.releaseSlot()
+	}
 	if l.state {
 		l.pool.stateMemory -= l.memory
-		l.pool.stateInflight--
+		l.p.stateInflight--
 	}
 	l.p.inflight--
 	if l.obj.request.Family == servebudget.Catchup {
@@ -79,33 +110,36 @@ func (l *lease) Finish(written bool) {
 	if l.repeat {
 		l.p.repeatHeld -= l.bytes
 	}
-	if written && l.prepared {
-		now := g.now()
-		tick := int64(now / windowWidth)
-		if l.obj.request.Family != servebudget.Catchup {
-			l.p.completed.tokens = max(0, l.p.completed.available(now)-float64(l.bytes))
-		}
-		l.obj.bytes = l.bytes
-		l.obj.tick = tick
-		l.obj.copies = min(l.obj.copies+1, 2)
-		if l.repeat {
-			w := l.p.window(tick)
-			w.repeatedBytes += l.bytes
-		}
-		g.events.WithLabelValues("written").Inc()
-	} else {
-		// Bytes may have partially reached the socket. Keep prepared charges on failure.
-		if !l.prepared {
-			l.poolBytes.refund(l.bytes)
-			l.peerBytes.refund(l.bytes)
-		}
-		g.events.WithLabelValues("incomplete").Inc()
+}
+
+func (l *lease) recordWritten() {
+	now := l.g.now()
+	tick := int64(now / windowWidth)
+	if l.obj.request.Family != servebudget.Catchup {
+		l.p.completed.tokens = max(0, l.p.completed.available(now)-float64(l.bytes))
 	}
+	l.obj.bytes = l.bytes
+	l.obj.tick = tick
+	l.obj.copies = min(l.obj.copies+1, 2)
+	if l.repeat {
+		w := l.p.window(tick)
+		w.repeatedBytes += l.bytes
+	}
+	l.g.events.WithLabelValues("written").Inc()
+}
+
+func (l *lease) recordIncomplete() {
+	// Bytes may have partially reached the socket. Keep prepared charges on failure.
+	if !l.prepared {
+		l.poolBytes.refund(l.bytes)
+		l.peerBytes.refund(l.bytes)
+	}
+	l.g.events.WithLabelValues("incomplete").Inc()
 }
 
 func (l *lease) reserveMore(delta uint64, now time.Duration, w *scoreWindow) bool {
 	g := l.g
-	if l.poolBytes.available(now) < float64(delta) {
+	if l.poolBytes.available(now) < float64(delta)+l.byteFloor {
 		g.events.WithLabelValues("local_bytes").Inc()
 		return false
 	}

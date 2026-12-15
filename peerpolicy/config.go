@@ -56,6 +56,10 @@ func (c Config) historyLimits() (uint64, uint64) {
 		max(defaultNodeHistory, c.RequestsPerSecond*seconds+c.MaxInflight)
 }
 
+func (c Config) pendingHistory() uint64 {
+	return (maxPeers + uint64(len(c.ProtectedIDs))) * 2 * maxPeerInflight
+}
+
 func validateProtectedIDs(ids []string) error {
 	for _, id := range ids {
 		if _, err := hex.DecodeString(strings.ToLower(id)); err != nil || len(id) != 40 {

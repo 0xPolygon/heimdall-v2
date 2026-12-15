@@ -100,9 +100,12 @@ func TestServingReservedPoolsByteBoundary(t *testing.T) {
 	require.False(t, ok)
 	req.Family = servebudget.Catchup
 	req.MaxBytes = 400
-	for _, id := range ordinary {
+	for _, id := range ordinary[:2] {
 		serve(t, g, id, req, 400)
 	}
+	_, ok = g.Admit(ordinary[2], req)
+	require.False(t, ok)
+	serve(t, g, peerB, req, 400)
 	_, ok = g.Admit(peerA, req)
 	require.False(t, ok)
 	require.Zero(t, g.Snapshot(peerA).Risk)
