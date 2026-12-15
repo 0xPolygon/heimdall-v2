@@ -83,7 +83,8 @@ func TestServingHistoryNodeWideBound(t *testing.T) {
 	cfg.RequestsPerSecond, cfg.PeerRequestsPerSecond = 128, 32
 	g, now := testGovernor(t, cfg)
 	req := servebudget.Request{Family: servebudget.Block, MaxBytes: 10}
-	peers := defaultNodeHistory / defaultPeerHistory
+	require.Zero(t, g.historyLimit%defaultPeerHistory)
+	peers := g.historyLimit / defaultPeerHistory
 	for i := range peers {
 		id := fmt.Sprintf("%040x", i)
 		for height := uint64(1); height <= defaultPeerHistory; height++ {
@@ -93,14 +94,14 @@ func TestServingHistoryNodeWideBound(t *testing.T) {
 		}
 		require.Len(t, g.peers[id].objects, defaultPeerHistory, "per-peer history stays bounded")
 	}
-	require.Equal(t, uint64(defaultNodeHistory), g.objects)
+	require.Equal(t, g.historyLimit, g.objects)
 
 	spare := fmt.Sprintf("%040x", peers)
 	_, ok := g.Admit(spare, req)
 	require.False(t, ok, "a full table refuses rather than displacing live entries")
 	require.Equal(t, float64(1), testutil.ToFloat64(g.events.WithLabelValues("history_capacity")))
 	require.Zero(t, g.Snapshot(spare).Risk, "history capacity is neutral")
-	require.Equal(t, uint64(defaultNodeHistory), g.objects)
+	require.Equal(t, g.historyLimit, g.objects)
 
 	// The next interval reclaims settled entries node-wide, including those of
 	// peers whose own admissions would never revisit them.

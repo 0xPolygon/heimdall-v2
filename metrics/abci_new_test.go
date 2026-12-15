@@ -107,3 +107,23 @@ func TestRecordMilestoneGenerationDuration(t *testing.T) {
 	after := histogramSampleCount(t, MilestoneGenerationDuration)
 	require.Equal(t, before+1, after, "RecordMilestoneGenerationDuration must add exactly one observation")
 }
+
+// TestExtendVoteElapsedBuckets checks the elapsed histogram can tell the side-tx window and
+// the hard end of a vote apart: the default buckets jump from 0.25s to 0.5s.
+func TestExtendVoteElapsedBuckets(t *testing.T) {
+	phase := "unit_test_phase_extend_vote_buckets"
+	RecordExtendVoteElapsed(phase, time.Now())
+
+	m := &dto.Metric{}
+	obs, err := ExtendVoteElapsedSeconds.GetMetricWithLabelValues(phase)
+	require.NoError(t, err)
+	require.NoError(t, obs.(interface{ Write(*dto.Metric) error }).Write(m))
+
+	got := map[float64]bool{}
+	for _, b := range m.GetHistogram().GetBucket() {
+		got[b.GetUpperBound()] = true
+	}
+	for _, want := range []float64{0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.8} {
+		require.True(t, got[want], "missing bucket %v", want)
+	}
+}

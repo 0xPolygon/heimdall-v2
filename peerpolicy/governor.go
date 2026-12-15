@@ -26,7 +26,8 @@ type peerState struct {
 	memory               [2]uint64
 	inflight, repeatHeld uint64
 
-	catchupInflight uint64
+	catchupInflight, stateInflight uint64
+	catchupTick                    int64
 }
 
 type Governor struct {
@@ -43,6 +44,7 @@ type Governor struct {
 	risk        prometheus.Histogram
 
 	objectLimit, historyLimit uint64
+	catchupShare              fairShare
 }
 
 func New(cfg Config, registry prometheus.Registerer) (*Governor, error) {
@@ -56,6 +58,7 @@ func newGovernor(cfg Config, registry prometheus.Registerer, now func() time.Dur
 	}
 	g := &Governor{cfg: cfg, now: now, peers: make(map[string]*peerState), protected: make(map[string]bool)}
 	g.objectLimit, g.historyLimit = cfg.historyLimits()
+	g.historyLimit += cfg.pendingHistory()
 	g.events = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "heimdall_peer_serving_events_total", Help: "Native serving admission and observational reputation events."}, []string{"reason"})
 	g.windows = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "heimdall_peer_reputation_windows_total", Help: "Peer-specific excess intervals after three refusals."}, []string{"reason"})
 	g.risk = prometheus.NewHistogram(prometheus.HistogramOpts{Name: "heimdall_peer_reputation_risk", Help: "Event-sampled native peer risk in observation mode.", Buckets: []float64{0, 20, 25, 40, 50, 60, 80, 100}})
@@ -80,7 +83,7 @@ func (g *Governor) peer(id string, now time.Duration) *peerState {
 		p.last = now
 		return p
 	}
-	if len(g.peers) >= maxPeers && !g.evictIdle() {
+	if len(g.peers) >= maxPeers && !g.makeRoom(id) {
 		return nil
 	}
 
@@ -99,6 +102,11 @@ func (g *Governor) peer(id string, now time.Duration) *peerState {
 	return p
 }
 
+func (g *Governor) makeRoom(id string) bool {
+	evicted := g.evictIdle()
+	return g.protected[id] || evicted && len(g.peers) < maxPeers
+}
+
 func (g *Governor) Admit(id string, request servebudget.Request) (servebudget.Lease, bool) {
 	return g.admit(id, request, true)
 }
@@ -114,20 +122,13 @@ func (g *Governor) admit(id string, request servebudget.Request, observe bool) (
 		return nil, false
 	}
 	now := g.now()
-	index := 0
-	if request.Family == servebudget.Catchup {
-		index = 1
-	} else if g.protected[id] {
-		index = 2
-	}
-	pool := &g.pools[index]
-	memory := 2 * request.MaxBytes
-	if !pool.hasCapacity(memory, request.Family, now) {
-		g.events.WithLabelValues("local_capacity").Inc()
-		return nil, false
-	}
 	p := g.peer(id, now)
 	if p == nil {
+		return nil, false
+	}
+	g.shareCatchup(p, request.Family, now)
+	pool, ok := g.admissionPool(id, request, now)
+	if !ok {
 		return nil, false
 	}
 	defer func() {
@@ -140,6 +141,45 @@ func (g *Governor) admit(id string, request servebudget.Request, observe bool) (
 		return nil, false
 	}
 	return g.reserve(p, pool, obj, request, estimate, repeat, observe)
+}
+
+func (g *Governor) admissionPool(id string, request servebudget.Request, now time.Duration) (*pool, bool) {
+	pool := &g.pools[g.poolIndex(id, request.Family)]
+	memory := 2 * request.MaxBytes
+	if !pool.hasCapacity(memory, request.Family, now) {
+		g.events.WithLabelValues("local_capacity").Inc()
+		return nil, false
+	}
+	if g.keepCatchupHeadroom(id, request.Family) && !pool.hasCatchupHeadroom(memory, now) {
+		g.events.WithLabelValues("catchup_capacity").Inc()
+		return nil, false
+	}
+	return pool, true
+}
+
+func (g *Governor) poolIndex(id string, family servebudget.Family) int {
+	if family == servebudget.Catchup {
+		return 1
+	}
+	if g.protected[id] {
+		return 2
+	}
+	return 0
+}
+
+func (g *Governor) stateQueueFull(p *peerState, family servebudget.Family) bool {
+	return stateFamily(family) && !g.protected[p.id] && p.stateInflight >= maxPublicStatePending
+}
+
+func (g *Governor) keepCatchupHeadroom(id string, family servebudget.Family) bool {
+	return family == servebudget.Catchup && len(g.protected) > 0 && !g.protected[id]
+}
+
+func (g *Governor) catchupByteFloor(id string, family servebudget.Family) float64 {
+	if g.keepCatchupHeadroom(id, family) {
+		return g.pools[1].bytes.capacity / peersPerPool
+	}
+	return 0
 }
 
 func (g *Governor) refusal(w *scoreWindow, repeat bool, family servebudget.Family) {
@@ -227,11 +267,15 @@ func (g *Governor) reserve(p *peerState, pool *pool, obj *object, req servebudge
 	if req.Family == servebudget.Catchup {
 		p.catchupInflight++
 	}
+	if state {
+		p.stateInflight++
+	}
 	obj.pending++
 	g.events.WithLabelValues("admitted").Inc()
 	return &lease{
 		observe: observe,
 		g:       g, p: p, pool: pool, obj: obj, memory: memory, bytes: estimate, repeat: repeat, state: state,
+		byteFloor: g.catchupByteFloor(p.id, req.Family),
 		peerBytes: peerBytes, poolBytes: poolBytes, held: held, peerMemory: peerMemory,
 	}, true
 }
@@ -239,20 +283,7 @@ func (g *Governor) reserve(p *peerState, pool *pool, obj *object, req servebudge
 func (g *Governor) admitPeer(p *peerState, pool *pool, req servebudget.Request, now time.Duration, observe bool) (*object, uint64, bool, bool) {
 	tick := int64(now / windowWidth)
 	obj := g.lookupObject(p, req, tick)
-	memoryCap, inflightCap := pool.memoryCap, pool.inflightCap
-	if stateFamily(req.Family) {
-		memoryCap, inflightCap = memoryCap/2, inflightCap/2
-	}
-	if *p.reservedMemory(req.Family)+2*req.MaxBytes > memoryCap/peersPerPool {
-		g.events.WithLabelValues("peer_memory_capacity").Inc()
-		return nil, 0, false, false
-	}
-	// Leave room for at least three peers in each pool. Comet admits every
-	// catch-up vote of a height under one request, so a pending catch-up
-	// object is the previous vote still flushing, not a duplicate send.
-	busyObject := obj != nil && obj.pending > 0 && req.Family != servebudget.Catchup
-	if p.pending(req.Family) >= min(maxPeerInflight, inflightCap/peersPerPool) || busyObject {
-		g.events.WithLabelValues("peer_busy").Inc()
+	if !g.peerHasRoom(p, pool, req, obj) {
 		return nil, 0, false, false
 	}
 	// Unseen payloads need their full allowance before the store read and encoding.
@@ -261,7 +292,7 @@ func (g *Governor) admitPeer(p *peerState, pool *pool, req servebudget.Request, 
 		estimate = obj.bytes
 	}
 	poolBytes, _ := pool.allowance(req.Family)
-	if poolBytes.available(now) < float64(estimate) {
+	if poolBytes.available(now) < float64(estimate)+g.catchupByteFloor(p.id, req.Family) {
 		g.events.WithLabelValues("local_bytes").Inc()
 		return nil, 0, false, false
 	}
@@ -279,6 +310,26 @@ func (g *Governor) admitPeer(p *peerState, pool *pool, req servebudget.Request, 
 		obj = g.newObject(p, req, tick)
 	}
 	return obj, estimate, repeat, obj != nil
+}
+
+func (g *Governor) peerHasRoom(p *peerState, pool *pool, req servebudget.Request, obj *object) bool {
+	memoryCap, inflightCap := pool.memoryCap, pool.inflightCap
+	if stateFamily(req.Family) {
+		memoryCap, inflightCap = memoryCap/2, inflightCap/2
+	}
+	if *p.reservedMemory(req.Family)+2*req.MaxBytes > memoryCap/peersPerPool {
+		g.events.WithLabelValues("peer_memory_capacity").Inc()
+		return false
+	}
+	// Leave room for at least three peers in each pool. Comet admits every
+	// catch-up vote of a height under one request, so a pending catch-up
+	// object is the previous vote still flushing, not a duplicate send.
+	busyObject := obj != nil && obj.pending > 0 && req.Family != servebudget.Catchup
+	if p.pending(req.Family) >= min(maxPeerInflight, inflightCap/peersPerPool) || busyObject || g.stateQueueFull(p, req.Family) {
+		g.events.WithLabelValues("peer_busy").Inc()
+		return false
+	}
+	return true
 }
 
 // admitAllowance charges nothing; it reports whether the peer's own rate and
