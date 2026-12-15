@@ -14,6 +14,8 @@ const (
 	maxNodeHistory     = 262144
 	// Native blocksync pipelines up to 20 requests to each serving peer.
 	maxPeerInflight = 20
+
+	maxPublicStatePending = 2
 )
 
 type scoreWindow struct {

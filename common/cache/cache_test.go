@@ -92,3 +92,31 @@ func TestCacheConcurrency(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestPromotedObservationKeepsExpiry(t *testing.T) {
+	c := NewCache[int](time.Second)
+	now := time.Now()
+	c.SetObserved("expired", 42, now.Add(-2*time.Second))
+	if _, err := c.Get("expired"); err == nil {
+		t.Fatal("expired observation was renewed")
+	}
+	c.SetObserved("unknown", 42, time.Time{})
+	if _, err := c.Get("unknown"); err == nil {
+		t.Fatal("untracked observation cached")
+	}
+	c.SetObserved("head", 2, now)
+	c.SetObserved("head", 1, now.Add(-time.Millisecond))
+	if v, err := c.Get("head"); err != nil || v != 2 {
+		t.Fatalf("older observation replaced current head (%d, %v)", v, err)
+	}
+}
+
+func TestCacheObservationsAtSameTime(t *testing.T) {
+	c := NewCache[int](time.Minute)
+	at := time.Now()
+	c.SetObserved("key", 1, at)
+	c.SetObserved("key", 2, at)
+	if v, err := c.Get("key"); err != nil || v != 2 {
+		t.Fatalf("update at same observation time (%d, %v)", v, err)
+	}
+}

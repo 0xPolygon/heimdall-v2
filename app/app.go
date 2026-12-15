@@ -371,6 +371,19 @@ func NewHeimdallApp(
 	// HV2: stake and checkpoint keepers are circularly dependent. This workaround solves it
 	app.StakeKeeper.SetCheckpointKeeper(app.CheckpointKeeper)
 
+	// The checkpoint signer reads the last stored milestone to refuse a checkpoint
+	// over bor blocks that no milestone has finalized. The milestone keeper is built
+	// after the checkpoint keeper, so it is injected here.
+	app.CheckpointKeeper.SetMilestoneKeeper(&app.MilestoneKeeper)
+
+	// Fail loudly at boot if the finality guard was left unwired. The guard in the
+	// checkpoint side handler silently allows every checkpoint when the milestone
+	// keeper is nil, so a future refactor that drops the wiring above must not ship
+	// unnoticed.
+	if !app.CheckpointKeeper.MilestoneKeeperWired() {
+		panic("checkpoint keeper is missing its milestone keeper: the finality guard would be disabled")
+	}
+
 	app.ModuleManager = module.NewManager(
 		auth.NewAppModule(appCodec, app.AccountKeeper, nil, app.GetSubspace(authtypes.ModuleName)),
 		bank.NewAppModule(appCodec, app.BankKeeper, app.AccountKeeper, app.GetSubspace(banktypes.ModuleName)),
@@ -588,8 +601,9 @@ func (app *HeimdallApp) setAnteHandler(txConfig client.TxConfig, sideTxConfig si
 				SignModeHandler: txConfig.SignModeHandler(),
 				SigGasConsumer:  ante.DefaultSigVerificationGasConsumer,
 			},
-			SideTxConfig: sideTxConfig,
-			StakeKeeper:  &app.StakeKeeper,
+			SideTxConfig:    sideTxConfig,
+			StakeKeeper:     &app.StakeKeeper,
+			ReceiptPrefetch: app.requestReceiptsForTx,
 		},
 	)
 	if err != nil {
@@ -1158,4 +1172,12 @@ func (app *HeimdallApp) getHeimdallInfo(ctx context.Context, clientCtx client.Co
 	heimdallInfo["validator_voting_power"] = heimdallStatus.ValidatorInfo.VotingPower
 
 	return heimdallInfo, nil
+}
+
+// Close releases background vote RPCs before closing the application stores.
+func (app *HeimdallApp) Close() error {
+	if c, ok := app.caller.(*helper.ContractCaller); ok {
+		c.CloseVoteReads()
+	}
+	return app.BaseApp.Close()
 }

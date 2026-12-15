@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -151,4 +152,37 @@ func TestIsValidCheckpoint_ChecksExactBlockExistenceTarget(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	caller.AssertCalled(t, "CheckIfBlocksExist", mock.Anything, end+confirmations)
+}
+
+func TestIsValidCheckpointRootUsesRequestedDepth(t *testing.T) {
+	const length = uint64(256)
+	// Use a new range on every run because the package cache outlives the test.
+	start := uint64(time.Now().UnixNano())
+	end := start + 99
+	caller := new(helpermocks.IContractCaller)
+	for _, depth := range []uint64{3, 6} {
+		root := []byte{byte(depth)}
+		caller.On("CheckIfBlocksExist", mock.Anything, end+depth).Return(true, nil).Once()
+		caller.On("GetRootHash", mock.Anything, start, end, length).Return(root, nil).Once()
+		ok, err := checkpointTypes.IsValidCheckpoint(context.Background(), start, end, root, length, caller, depth)
+		require.NoError(t, err)
+		require.True(t, ok)
+	}
+	caller.AssertExpectations(t)
+}
+
+func TestCarriedCheckpointDoesNotExtendSharedCache(t *testing.T) {
+	caller := new(helpermocks.IContractCaller)
+	start := uint64(time.Now().UnixNano())
+	const length, depth = uint64(256), uint64(6)
+	end := start + 10
+	for i, ctx := range []context.Context{helper.WithVoteReceipts(context.Background()), context.Background()} {
+		root := []byte{byte(i + 1)}
+		caller.On("CheckIfBlocksExist", mock.Anything, end+depth).Return(true, nil).Once()
+		caller.On("GetRootHash", mock.Anything, start, end, length).Return(root, nil).Once()
+		ok, err := checkpointTypes.IsValidCheckpoint(ctx, start, end, root, length, caller, depth)
+		require.NoError(t, err)
+		require.True(t, ok)
+	}
+	caller.AssertExpectations(t)
 }

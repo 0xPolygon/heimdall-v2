@@ -29,6 +29,7 @@ type Keeper struct {
 	stakeKeeper     types.StakeKeeper
 	ck              types.ChainManagerKeeper
 	topupKeeper     types.TopupKeeper
+	milestoneKeeper types.MilestoneKeeper
 	IContractCaller helper.IContractCaller
 
 	checkpoints        collections.Map[uint64, types.Checkpoint]
@@ -91,6 +92,25 @@ func NewKeeper(
 	k.schema = s
 
 	return k
+}
+
+// SetMilestoneKeeper wires the milestone keeper after construction. The app
+// builds the checkpoint keeper before the milestone keeper, so the dependency
+// is injected here rather than passed to NewKeeper (same pattern as
+// StakeKeeper.SetCheckpointKeeper in app wiring).
+func (k *Keeper) SetMilestoneKeeper(mk types.MilestoneKeeper) {
+	if mk == nil {
+		panic("checkpoint keeper: SetMilestoneKeeper called with a nil milestone keeper")
+	}
+	k.milestoneKeeper = mk
+}
+
+// MilestoneKeeperWired reports whether the milestone keeper has been injected.
+// The app asserts this at startup so a missed wiring site fails loudly at boot
+// instead of silently disabling the finality guard in the checkpoint side
+// handler (see checkpointWithinFinalizedRange).
+func (k Keeper) MilestoneKeeperWired() bool {
+	return k.milestoneKeeper != nil
 }
 
 // SetContractCaller sets the contract caller in the checkpoint keeper
