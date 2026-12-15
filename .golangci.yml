@@ -1,6 +1,6 @@
 version: "2"
 run:
-  go: '1.26.11'
+  go: '1.26.12'
   tests: true
 linters:
   enable:
