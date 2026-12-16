@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"cosmossdk.io/collections"
 	abci "github.com/cometbft/cometbft/abci/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -26,9 +27,11 @@ func (k Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) []abc
 			panic(fmt.Errorf("error updating previous validator set in store while initializing stake genesis: %w", err))
 		}
 
-		// Restore the H-2 set so a re-bootstrap doesn't start empty (the VE path reads it).
-		if err := k.UpdatePenultimateBlockValidatorSetInStore(ctx, penultimateValidatorSetFromGenesis(data, *resultValSet)); err != nil {
-			panic(fmt.Errorf("error updating penultimate validator set in store while initializing stake genesis: %w", err))
+		// Migration genesis predates the tally fix. Synthesizing an H-2 set changes the first app hash.
+		if penultimate := data.PenultimateBlockValidatorSet; len(penultimate.Validators) > 0 {
+			if err := k.UpdatePenultimateBlockValidatorSetInStore(ctx, penultimate); err != nil {
+				panic(fmt.Errorf("error updating penultimate validator set in store while initializing stake genesis: %w", err))
+			}
 		}
 
 		// add validators in store
@@ -102,16 +105,6 @@ func genesisValidators(data *types.GenesisState) []*types.Validator {
 	return data.CurrentValidatorSet.Validators
 }
 
-// penultimateValidatorSetFromGenesis returns the H-2 validator set to restore on import:
-// the exported penultimate set, or the fallback (current set) when the export predates
-// that field — mirroring the genesis previous==current convention.
-func penultimateValidatorSetFromGenesis(data *types.GenesisState, fallback types.ValidatorSet) types.ValidatorSet {
-	if len(data.PenultimateBlockValidatorSet.Validators) == 0 {
-		return fallback
-	}
-	return data.PenultimateBlockValidatorSet
-}
-
 // importValidatorStore restores an exported stake store exactly. The set copies written
 // above only refresh on voting power changes, so their nonce and last_updated can lag the
 // store, they omit validators outside the current set, and rebuilding the set re-increments
@@ -145,7 +138,6 @@ func (k Keeper) importValidatorStore(ctx context.Context, data *types.GenesisSta
 	errs = append(errs,
 		k.UpdateValidatorSetInStore(ctx, current),
 		k.UpdatePreviousBlockValidatorSetInStore(ctx, current),
-		k.UpdatePenultimateBlockValidatorSetInStore(ctx, penultimateValidatorSetFromGenesis(data, current)),
 	)
 	if err := errors.Join(errs...); err != nil {
 		panic(fmt.Errorf("error importing the validator store while initializing stake genesis: %w", err))
@@ -191,8 +183,9 @@ func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 		return nil
 	}
 
-	penultimateValidatorSet, err := k.GetPenultimateBlockValidatorSet(ctx)
-	if err != nil {
+	// Before the tally fix the penultimate set can be absent from the store.
+	penultimateValidatorSet, err := k.validatorSet.Get(ctx, types.PenultimateBlockValidatorSetKey)
+	if err != nil && !errors.Is(err, collections.ErrNotFound) {
 		k.Logger(ctx).Error("Error in fetching penultimate validator set from store", "err", err)
 		return nil
 	}
