@@ -1,9 +1,11 @@
 .DEFAULT_GOAL := help
 GOBIN = $(CURDIR)/build/bin
 DOCKER ?= docker
+GO_VERSION := $(shell sed -n 's/^go //p' go.mod)
 
 PACKAGE_NAME := github.com/0xPolygon/heimdall-v2
 HTTPS_GIT := https://$(PACKAGE_NAME).git
+# The image ships its own Go. GOTOOLCHAIN makes the release build with the go.mod version.
 GOLANG_CROSS_VERSION ?= v1.27.3-7@sha256:91549420904aa33c337c1a7f80158fae9fb37e810ec6bb77abf0a65e87ff51a4
 GOVULNCHECK_VERSION ?= v1.11.0
 
@@ -87,7 +89,7 @@ lint-deps:
 
 .PHONY: lint
 # The pinned linter cannot type-check a standard library newer than the one it was built with.
-lint: export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' go.mod)
+lint: export GOTOOLCHAIN := go$(GO_VERSION)
 lint: lint-deps
 	@$(GOBIN)/golangci-lint run --config ./.golangci.yml $(if $(NEW_FROM_REV),--new-from-rev "$$NEW_FROM_REV")
 
@@ -155,14 +157,25 @@ push-docker:
 
 .PHONY: release-dry-run
 release-dry-run:
-	CGO_ENABLED=1 goreleaser release --snapshot --clean --skip=publish,announce,docker
+	@docker run \
+		--rm \
+		--platform linux/amd64 \
+		-e main=./cmd/heimdalld \
+		-e CGO_ENABLED=1 \
+		-e GOTOOLCHAIN=go$(GO_VERSION) \
+		-v `pwd`:/go/src/$(PACKAGE_NAME) \
+		-w /go/src/$(PACKAGE_NAME) \
+		goreleaser/goreleaser-cross:${GOLANG_CROSS_VERSION} \
+		--snapshot --clean --skip=publish,announce,docker
 
 .PHONY: release
 release:
 	@docker run \
 		--rm \
+		--platform linux/amd64 \
 		-e main=./cmd/heimdalld \
 		-e CGO_ENABLED=1 \
+		-e GOTOOLCHAIN=go$(GO_VERSION) \
 		-e GITHUB_TOKEN \
 		-e DOCKER_USERNAME \
 		-e DOCKER_PASSWORD \
@@ -202,5 +215,5 @@ help:
 	@echo "  proto-check-breaking   - Check for breaking changes against develop."
 	@echo "  build-docker        	- Build a Docker image for DOCKER_TAG."
 	@echo "  push-docker         	- Push the Docker image for DOCKER_TAG."
-	@echo "  release-dry-run     	- Build a snapshot with GoReleaser and cross-compilers."
+	@echo "  release-dry-run     	- Build a release snapshot in the goreleaser-cross image, without publishing."
 	@echo "  release             	- Execute the actual release process."
