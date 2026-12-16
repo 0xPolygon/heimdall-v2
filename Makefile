@@ -10,7 +10,7 @@ DOCKER := $(shell which docker)
 PACKAGE_NAME := github.com/0xPolygon/heimdall-v2
 HTTPS_GIT := https://$(PACKAGE_NAME).git
 GOLANG_CROSS_VERSION  ?= v1.24.1
-GOVULNCHECK_VERSION ?= v1.4.0
+GOVULNCHECK_VERSION ?= v1.11.0
 
 # Fetch git latest tag
 LATEST_GIT_TAG:=$(shell git describe --tags $(git rev-list --tags --max-count=1))
@@ -84,21 +84,12 @@ vulncheck:
 
 .PHONY: lint-deps
 lint-deps:
-	rm -f ./build/bin/golangci-lint
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b ./build/bin v2.11.4
+	@./scripts/install-lint.sh
 
 .PHONY: lint
 lint:
-	@if [ ! -f ./build/bin/golangci-lint ]; then \
-		echo "golangci-lint not found, installing dependencies..."; \
-		$(MAKE) lint-deps; \
-	fi
-	@if [ -n "$(NEW_FROM_REV)" ]; then \
-		echo "NEW_FROM_REV is set to: $(NEW_FROM_REV)"; \
-	else \
-		echo "NEW_FROM_REV is not set"; \
-	fi
-	@./build/bin/golangci-lint run --config ./.golangci.yml $(if $(NEW_FROM_REV),--new-from-rev $(NEW_FROM_REV))
+	@$(GOBIN)/golangci-lint version 2>/dev/null | grep -q "version 2\.11\.4 " || $(MAKE) lint-deps
+	@$(GOBIN)/golangci-lint run --config ./.golangci.yml $(if $(NEW_FROM_REV),--new-from-rev "$$NEW_FROM_REV")
 
 
 ###############################################################################
