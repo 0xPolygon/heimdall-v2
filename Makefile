@@ -11,10 +11,11 @@ GOVULNCHECK_VERSION ?= v1.11.0
 
 # Use the same checkout for the image and its tag.
 DOCKER_TAG ?= $(shell git describe --tags --always)
-VERSION := $(patsubst v%,%,$(shell git describe --tags --always 2>/dev/null || echo dev))
+# Left empty when git has no tag or no repository: the app then identifies the binary by its hash.
+VERSION := $(patsubst v%,%,$(shell git describe --tags 2>/dev/null))
 CMT_VERSION = $(shell go list -m github.com/cometbft/cometbft | sed 's:.* ::')
 COSMOS_VERSION = $(shell go list -m github.com/cosmos/cosmos-sdk | sed 's:.* ::')
-COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
+COMMIT := $(shell git rev-parse HEAD 2>/dev/null)
 
 ldflags = -X github.com/0xPolygon/heimdall-v2/version.Name=heimdall \
 		  -X github.com/0xPolygon/heimdall-v2/version.ServerName=heimdalld \
@@ -39,7 +40,7 @@ clean:
 
 .PHONY: install
 install:
-	go install $(BUILD_FLAGS) ./cmd/heimdalld
+	env -u GOBIN go install $(BUILD_FLAGS) ./cmd/heimdalld
 
 .PHONY: build
 build:
