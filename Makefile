@@ -1,10 +1,5 @@
-GO ?= latest
+.DEFAULT_GOAL := help
 GOBIN = $(CURDIR)/build/bin
-GORUN = env GO111MODULE=on go run
-GOPATH = $(shell go env GOPATH)
-
-GIT_COMMIT ?= $(shell git rev-list -1 HEAD)
-
 DOCKER ?= docker
 
 PACKAGE_NAME := github.com/0xPolygon/heimdall-v2
@@ -12,12 +7,12 @@ HTTPS_GIT := https://$(PACKAGE_NAME).git
 GOLANG_CROSS_VERSION  ?= v1.24.1
 GOVULNCHECK_VERSION ?= v1.11.0
 
-# Fetch git latest tag
-LATEST_GIT_TAG:=$(shell git describe --tags $(git rev-list --tags --max-count=1))
-VERSION := $(shell git describe --tags | sed 's/^v//')
-CMT_VERSION := $(shell go list -m github.com/cometbft/cometbft | sed 's:.* ::')
-COSMOS_VERSION := $(shell go list -m github.com/cosmos/cosmos-sdk | sed 's:.* ::')
-COMMIT := $(shell git log -1 --format='%H')
+# Use the same checkout for the image and its tag.
+DOCKER_TAG ?= $(shell git describe --tags --always)
+VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always 2>/dev/null || echo dev))
+CMT_VERSION = $(shell go list -m github.com/cometbft/cometbft | sed 's:.* ::')
+COSMOS_VERSION = $(shell go list -m github.com/cosmos/cosmos-sdk | sed 's:.* ::')
+COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 
 ldflags = -X github.com/0xPolygon/heimdall-v2/version.Name=heimdall \
 		  -X github.com/0xPolygon/heimdall-v2/version.ServerName=heimdalld \
@@ -28,7 +23,7 @@ ldflags = -X github.com/0xPolygon/heimdall-v2/version.Name=heimdall \
 		  -X github.com/cosmos/cosmos-sdk/version.Version=$(COSMOS_VERSION) \
 		  -X github.com/cometbft/cometbft/version.TMCoreSemVer=$(CMT_VERSION)
 
-BUILD_FLAGS := -ldflags '$(ldflags)'
+BUILD_FLAGS = -ldflags '$(ldflags)'
 
 COVERAGE_PKGS := ./app/...,./bridge/...,./client/...,./cmd/...,./common/...,./file/...,./helper/...,./sidetxs/...,./types/...,./version/...,./x/...
 
@@ -39,6 +34,10 @@ COVERAGE_PKGS := ./app/...,./bridge/...,./client/...,./cmd/...,./common/...,./fi
 .PHONY: clean
 clean:
 	rm -rf build
+
+.PHONY: install
+install:
+	go install $(BUILD_FLAGS) ./cmd/heimdalld
 
 .PHONY: build
 build:
@@ -139,14 +138,15 @@ mock:
 ###                                docker                                   ###
 ###############################################################################
 
+.PHONY: docker build-docker push-docker
+docker: build-docker
+
 build-docker:
-	@echo Fetching latest tag: $(LATEST_GIT_TAG)
-	git checkout $(LATEST_GIT_TAG)
-	docker build -t "0xpolygon/heimdall-v2:$(LATEST_GIT_TAG)" -f Dockerfile .
+	docker build --build-arg COMMIT=$(COMMIT) --build-arg VERSION=$(VERSION) -t "0xpolygon/heimdall-v2:$(DOCKER_TAG)" -f Dockerfile .
 
 push-docker:
-	@echo Pushing docker tag image: $(LATEST_GIT_TAG)
-	docker push "0xpolygon/heimdall-v2:$(LATEST_GIT_TAG)"
+	@echo Pushing docker tag image: $(DOCKER_TAG)
+	docker push "0xpolygon/heimdall-v2:$(DOCKER_TAG)"
 
 ###############################################################################
 ###                                release                                  ###
@@ -195,20 +195,26 @@ release:
 .PHONY: help
 help:
 	@echo "Available targets:"
+	@echo "  help                  - List available targets."
+	@echo "  install               - Install heimdalld with go install."
+	@echo "  test-coverage         - Run tests and write coverage.out."
+	@echo "  vulncheck             - Scan reachable Go dependencies."
+	@echo "  proto-swagger-gen     - Generate Swagger documentation."
+	@echo "  docker                - Alias for build-docker."
+	@echo "  mocks                 - Alias for mock."
 	@echo "  lint-deps           	- Install dependencies for GolangCI-Lint tool."
 	@echo "  lint                	- Run the GolangCI-Lint tool on the codebase."
 	@echo "  clean               	- Delete build folder."
 	@echo "  build              	- Compiles the Heimdall binaries."
 	@echo "  build-arm           	- Compiles the Heimdall binaries for ARM64 architecture."
-	@echo "  test               	- Run the tests."
-	@echo "  test-coverage       	- Run tests with coverage for core packages only."
+	@echo "  test               	- Run tests (override TEST_PACKAGES to scope)."
 	@echo "  mock                	- Generate mocks."
 	@echo "  proto-all           	- Format, lint and generate proto files."
 	@echo "  proto-lint        		- Lint proto files."
 	@echo "  proto-format        	- Format proto files."
 	@echo "  proto-gen           	- Generate proto files."
-	@echo "  proto-check-breaking   - Check if proto breaks against git head."
-	@echo "  build-docker        	- Build a Docker image for the latest Git tag."
-	@echo "  push-docker         	- Push the Docker image for the latest Git tag."
-	@echo "  release-dry-run     	- Perform a dry run of the release process."
+	@echo "  proto-check-breaking   - Check for breaking changes against develop."
+	@echo "  build-docker        	- Build a Docker image for DOCKER_TAG."
+	@echo "  push-docker         	- Push the Docker image for DOCKER_TAG."
+	@echo "  release-dry-run     	- Build a snapshot with GoReleaser and cross-compilers."
 	@echo "  release             	- Execute the actual release process."

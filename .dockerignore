@@ -1,0 +1,9 @@
+build/
+.git
+.env*
+**/*.pem
+**/*.key
+data/
+dist/
+coverage.*
+cover.out
