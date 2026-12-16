@@ -4,7 +4,7 @@ DOCKER ?= docker
 
 PACKAGE_NAME := github.com/0xPolygon/heimdall-v2
 HTTPS_GIT := https://$(PACKAGE_NAME).git
-GOLANG_CROSS_VERSION  ?= v1.24.1
+GOLANG_CROSS_VERSION ?= v1.27.3-7@sha256:91549420904aa33c337c1a7f80158fae9fb37e810ec6bb77abf0a65e87ff51a4
 GOVULNCHECK_VERSION ?= v1.11.0
 
 # Use the same checkout for the image and its tag.
@@ -154,27 +154,12 @@ push-docker:
 
 .PHONY: release-dry-run
 release-dry-run:
-	@docker run \
-		--platform linux/amd64 \
-		--rm \
-		--privileged \
-		-e CGO_ENABLED=1 \
-		-e CGO_CFLAGS=-Wno-unused-function \
-		-e GITHUB_TOKEN \
-		-e DOCKER_USERNAME \
-		-e DOCKER_PASSWORD \
-		-v /var/run/docker.sock:/var/run/docker.sock \
-		-v $(HOME)/.docker/config.json:/root/.docker/config.json \
-		-v `pwd`:/go/src/$(PACKAGE_NAME) \
-		-w /go/src/$(PACKAGE_NAME) \
-		goreleaser/goreleaser-cross:${GOLANG_CROSS_VERSION} \
-		--clean --skip=validate,publish
+	CGO_ENABLED=1 goreleaser release --snapshot --clean --skip=publish,announce,docker
 
 .PHONY: release
 release:
 	@docker run \
 		--rm \
-		--privileged \
 		-e main=./cmd/heimdalld \
 		-e CGO_ENABLED=1 \
 		-e GITHUB_TOKEN \
@@ -182,7 +167,7 @@ release:
 		-e DOCKER_PASSWORD \
 		-e SLACK_WEBHOOK \
 		-v /var/run/docker.sock:/var/run/docker.sock \
-		-v $(HOME)/.docker/config.json:/root/.docker/config.json \
+		-v $(HOME)/.docker/config.json:/root/.docker/config.json:ro \
 		-v `pwd`:/go/src/$(PACKAGE_NAME) \
 		-w /go/src/$(PACKAGE_NAME) \
 		goreleaser/goreleaser-cross:${GOLANG_CROSS_VERSION} \
