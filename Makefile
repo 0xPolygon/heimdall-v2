@@ -5,7 +5,7 @@ GOPATH = $(shell go env GOPATH)
 
 GIT_COMMIT ?= $(shell git rev-list -1 HEAD)
 
-DOCKER := $(shell which docker)
+DOCKER ?= docker
 
 PACKAGE_NAME := github.com/0xPolygon/heimdall-v2
 HTTPS_GIT := https://$(PACKAGE_NAME).git
@@ -96,8 +96,7 @@ lint:
 ###                                Protobuf                                 ###
 ###############################################################################
 
-protoVer=0.14.0
-protoImageName=ghcr.io/cosmos/proto-builder:$(protoVer)
+protoImageName=ghcr.io/cosmos/proto-builder:0.14.0@sha256:93e2035b90e5780b4d56210a88ecb0afed881c7bb828285d4a61a897cebb54fb
 protoImage=$(DOCKER) run --rm -v $(CURDIR):/workspace --workdir /workspace $(protoImageName)
 
 proto-all: proto-format proto-lint proto-gen proto-swagger-gen
@@ -121,16 +120,19 @@ proto-swagger-gen:
 
 .PHONY: proto-all proto-gen proto-format proto-lint proto-check-breaking
 
+.PHONY: mock mocks proto-swagger-gen
+mocks: mock
+
 mock:
-	go install github.com/golang/mock/mockgen@latest
-	mockgen -source=x/bor/types/expected_keepers.go -destination=x/bor/testutil/expected_keepers_mocks.go  -package=testutil
-	mockgen -source=x/checkpoint/types/expected_keepers.go -destination=x/checkpoint/testutil/expected_keepers_mocks.go -package=testutil
-	mockgen -source=x/clerk/types/expected_keepers.go -destination=x/clerk/testutil/expected_keepers_mocks.go -package=testutil
-	mockgen -source=x/stake/types/expected_keepers.go -destination=x/stake/testutil/expected_keepers_mocks.go -package=testutil
-	mockgen -source=x/topup/types/expected_keepers.go -destination=x/topup/testutil/expected_keepers_mocks.go -package=testutil
-	mockgen -destination=helper/mocks/i_http_client.go -package=mocks --source=./helper/util.go HTTPClient
-	go install github.com/vektra/mockery/v2/...@latest
-	mockery --name IContractCaller --dir ./helper  --output ./helper/mocks --filename=i_contract_caller.go
+	GOBIN=$(GOBIN) go install github.com/golang/mock/mockgen@v1.6.0
+	$(GOBIN)/mockgen -source=x/bor/types/expected_keepers.go -destination=x/bor/testutil/expected_keepers_mocks.go  -package=testutil
+	$(GOBIN)/mockgen -source=x/checkpoint/types/expected_keepers.go -destination=x/checkpoint/testutil/expected_keepers_mocks.go -package=testutil
+	$(GOBIN)/mockgen -source=x/clerk/types/expected_keepers.go -destination=x/clerk/testutil/expected_keepers_mocks.go -package=testutil
+	$(GOBIN)/mockgen -source=x/stake/types/expected_keepers.go -destination=x/stake/testutil/expected_keepers_mocks.go -package=testutil
+	$(GOBIN)/mockgen -source=x/topup/types/expected_keepers.go -destination=x/topup/testutil/expected_keepers_mocks.go -package=testutil
+	$(GOBIN)/mockgen -destination=helper/mocks/i_http_client.go -package=mocks --source=./helper/util.go HTTPClient
+	GOBIN=$(GOBIN) go install github.com/vektra/mockery/v2@v2.53.6
+	$(GOBIN)/mockery --name IContractCaller --dir ./helper  --output ./helper/mocks --filename=i_contract_caller.go
 
 
 ###############################################################################

@@ -10,7 +10,8 @@ import (
 
 	types "github.com/0xPolygon/heimdall-v2/types"
 	types0 "github.com/0xPolygon/heimdall-v2/x/chainmanager/types"
-	types1 "github.com/0xPolygon/heimdall-v2/x/stake/types"
+	types1 "github.com/0xPolygon/heimdall-v2/x/milestone/types"
+	types2 "github.com/0xPolygon/heimdall-v2/x/stake/types"
 	gomock "github.com/golang/mock/gomock"
 )
 
@@ -76,10 +77,10 @@ func (m *MockStakeKeeper) EXPECT() *MockStakeKeeperMockRecorder {
 }
 
 // GetCurrentProposer mocks base method.
-func (m *MockStakeKeeper) GetCurrentProposer(ctx context.Context) *types1.Validator {
+func (m *MockStakeKeeper) GetCurrentProposer(ctx context.Context) *types2.Validator {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetCurrentProposer", ctx)
-	ret0, _ := ret[0].(*types1.Validator)
+	ret0, _ := ret[0].(*types2.Validator)
 	return ret0
 }
 
@@ -90,10 +91,10 @@ func (mr *MockStakeKeeperMockRecorder) GetCurrentProposer(ctx interface{}) *gomo
 }
 
 // GetValidatorSet mocks base method.
-func (m *MockStakeKeeper) GetValidatorSet(ctx context.Context) (types1.ValidatorSet, error) {
+func (m *MockStakeKeeper) GetValidatorSet(ctx context.Context) (types2.ValidatorSet, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetValidatorSet", ctx)
-	ret0, _ := ret[0].(types1.ValidatorSet)
+	ret0, _ := ret[0].(types2.ValidatorSet)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -154,4 +155,42 @@ func (m *MockChainManagerKeeper) GetParams(ctx context.Context) (types0.Params, 
 func (mr *MockChainManagerKeeperMockRecorder) GetParams(ctx interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetParams", reflect.TypeOf((*MockChainManagerKeeper)(nil).GetParams), ctx)
+}
+
+// MockMilestoneKeeper is a mock of MilestoneKeeper interface.
+type MockMilestoneKeeper struct {
+	ctrl     *gomock.Controller
+	recorder *MockMilestoneKeeperMockRecorder
+}
+
+// MockMilestoneKeeperMockRecorder is the mock recorder for MockMilestoneKeeper.
+type MockMilestoneKeeperMockRecorder struct {
+	mock *MockMilestoneKeeper
+}
+
+// NewMockMilestoneKeeper creates a new mock instance.
+func NewMockMilestoneKeeper(ctrl *gomock.Controller) *MockMilestoneKeeper {
+	mock := &MockMilestoneKeeper{ctrl: ctrl}
+	mock.recorder = &MockMilestoneKeeperMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockMilestoneKeeper) EXPECT() *MockMilestoneKeeperMockRecorder {
+	return m.recorder
+}
+
+// GetLastMilestone mocks base method.
+func (m *MockMilestoneKeeper) GetLastMilestone(ctx context.Context) (*types1.Milestone, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetLastMilestone", ctx)
+	ret0, _ := ret[0].(*types1.Milestone)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetLastMilestone indicates an expected call of GetLastMilestone.
+func (mr *MockMilestoneKeeperMockRecorder) GetLastMilestone(ctx interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLastMilestone", reflect.TypeOf((*MockMilestoneKeeper)(nil).GetLastMilestone), ctx)
 }

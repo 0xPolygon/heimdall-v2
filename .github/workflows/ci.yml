@@ -35,6 +35,12 @@ jobs:
       - name: 'Build binaries'
         run: make build
 
+      - name: Verify generated files
+        run: |
+          make proto-all mock
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
   lint:
     name: lint
     runs-on: ubuntu-latest
