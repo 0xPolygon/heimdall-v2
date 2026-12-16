@@ -1,6 +1,5 @@
 #!/bin/sh
-set -eu
-if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi
+set -euo pipefail
 
 echo "Formatting protobuf files"
 find ./ -name "*.proto" -exec clang-format -i {} \;
