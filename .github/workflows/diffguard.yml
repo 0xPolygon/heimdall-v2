@@ -20,7 +20,7 @@ jobs:
     services:
       # bridge/queue's broker tests run against a real RabbitMQ
       rabbitmq:
-        image: mirror.gcr.io/library/rabbitmq:4.4-alpine@sha256:9f37c0ee43c9eeb0c7c2aa1199328e279fdba9b247a2ced22d4bf2c054050341
+        image: mirror.gcr.io/library/rabbitmq:4.4-alpine
         ports:
           - 5672:5672
         options: >-
