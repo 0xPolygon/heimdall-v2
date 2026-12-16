@@ -130,7 +130,7 @@ mock:
 	$(GOBIN)/mockgen -source=x/clerk/types/expected_keepers.go -destination=x/clerk/testutil/expected_keepers_mocks.go -package=testutil
 	$(GOBIN)/mockgen -source=x/stake/types/expected_keepers.go -destination=x/stake/testutil/expected_keepers_mocks.go -package=testutil
 	$(GOBIN)/mockgen -source=x/topup/types/expected_keepers.go -destination=x/topup/testutil/expected_keepers_mocks.go -package=testutil
-	$(GOBIN)/mockgen -destination=helper/mocks/i_http_client.go -package=mocks --source=./helper/util.go HTTPClient
+	PATH="$(GOBIN):$$PATH" go generate ./helper
 	GOBIN=$(GOBIN) go install github.com/vektra/mockery/v2@v2.53.6
 	$(GOBIN)/mockery --name IContractCaller --dir ./helper  --output ./helper/mocks --filename=i_contract_caller.go
 
