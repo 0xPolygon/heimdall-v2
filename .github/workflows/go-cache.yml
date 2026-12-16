@@ -1,0 +1,93 @@
+name: Go cache
+
+# The only workflow that saves Go caches. ci.yml, diffguard.yml and
+# nightly-govulncheck.yml restore them through .github/actions/restore-go-cache
+# (inlined in nightly-govulncheck.yml). It starts from an empty build cache, so
+# the saved entry holds exactly what develop's build, lint and tests use, and
+# doesn't grow from one push to the next. It lives outside ci.yml so a
+# superseded run here can't mark a develop commit's CI run as cancelled.
+
+on:
+  push:
+    branches:
+      - 'develop'
+
+concurrency:
+  group: go-cache-develop
+  # Saves are the last steps, so a cancelled run saves nothing. GitHub still
+  # drops superseded pending runs, so these don't queue up.
+  cancel-in-progress: false
+
+jobs:
+  cache:
+    name: cache
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      rabbitmq:
+        image: mirror.gcr.io/library/rabbitmq:4.4-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Go
+        id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Restore Go module cache
+        id: gomod
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+
+      # Pins every file to the fixed date with nothing marked changed. That is
+      # only sound because this job never restores the build cache: it fills
+      # one from scratch.
+      - name: Normalise file times for the test cache
+        run: bash .github/scripts/normalize-mtimes.sh
+
+      - name: Build
+        run: make build
+
+      # Every module, test-only ones included, before the fill steps that may fail:
+      # a module cache saved incomplete stays that way until go.sum changes.
+      - name: Download modules
+        run: go mod download
+
+      # Failures here only leave entries out of the cache; ci.yml's build, lint
+      # and test report them.
+      - name: Fill the lint cache
+        continue-on-error: true
+        run: make lint-deps && ./build/bin/golangci-lint run --config ./.golangci.yml
+
+      - name: Fill the test cache
+        continue-on-error: true
+        run: make test-coverage
+
+      - name: Save Go module cache
+        if: steps.gomod.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+
+      - name: Save Go build, test and lint caches
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-build-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.sha }}

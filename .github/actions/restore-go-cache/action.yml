@@ -1,0 +1,49 @@
+name: Restore Go caches
+description: >
+  Restore the Go module cache and the build, test and lint caches that the
+  go-cache.yml workflow saves on every push to develop. Restore only: jobs that
+  use this never save, so pull requests don't fill the repository's cache
+  budget and evict the develop entries.
+
+inputs:
+  go-version:
+    description: Go version from actions/setup-go's go-version output.
+    required: true
+
+outputs:
+  build-sha:
+    description: Commit the restored build cache was saved at, empty on a miss.
+    value: ${{ steps.sha.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Go module cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/go/pkg/mod
+        key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+        restore-keys: go-mod-${{ runner.os }}-
+
+    - name: Restore Go build, test and lint caches
+      id: build
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/.cache/golangci-lint
+        key: go-build-${{ runner.os }}-${{ inputs.go-version }}-${{ github.sha }}
+        restore-keys: go-build-${{ runner.os }}-${{ inputs.go-version }}-
+
+    - name: Read the build cache commit
+      id: sha
+      if: steps.build.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        MATCHED: ${{ steps.build.outputs.cache-matched-key }}
+      # Only a full commit hash goes out; anything else counts as a miss.
+      run: |
+        sha="${MATCHED##*-}"
+        if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        fi
