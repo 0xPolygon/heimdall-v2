@@ -2,8 +2,6 @@ name: mainnet_deb_profiles
 
 on:
   push:
-    paths:
-      - '**'
     tags:
       - 'v*.*.*'
       - 'v*.*.*-*'
@@ -14,10 +12,12 @@ jobs:
       id-token: write
       contents: write
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       # Variables
       - name: Adding TAG to ENV
@@ -32,8 +32,7 @@ jobs:
           echo "GIT_TAG=$REF_NAME" >> "$GITHUB_ENV"
       - name: adding version
         run: |
-          NUMERIC_VERSION=$( echo ${{ env.GIT_TAG }} | sed 's/[^0-9.]//g' ) 
-          echo "VERSION=$NUMERIC_VERSION" >> $GITHUB_ENV
+          echo "VERSION=${GIT_TAG//[!0-9.]/}" >> "$GITHUB_ENV"
 
       - name: Making directory structure for yaml
         run: mkdir -p packaging/deb/heimdalld/var/lib/heimdall/config
@@ -45,72 +44,73 @@ jobs:
       # Control file creation
       - name: create control file
         run: |
-          touch packaging/deb/heimdalld/DEBIAN/control
-          echo "Package: heimdall-profile" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Version: ${{ env.VERSION }}" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Section: base" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Priority: optional" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Architecture: all" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Maintainer: devops@polygon.technology" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Description: heimdall profile package" >> packaging/deb/heimdalld/DEBIAN/control
+          {
+            echo "Package: heimdall-profile"
+            echo "Version: $VERSION"
+            echo "Section: base"
+            echo "Priority: optional"
+            echo "Architecture: all"
+            echo "Maintainer: devops@polygon.technology"
+            echo "Description: heimdall profile package"
+          } > packaging/deb/heimdalld/DEBIAN/control
 
       #### Sentry Profiles ####
       - name: Setting up ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/deb/heimdalld packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: cp -Rp packaging/deb/heimdalld packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying the postinst for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/postinst.profile.mainnet packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/postinst
+        run: cp -Rp packaging/templates/package_scripts/postinst.profile.mainnet packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/postinst
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying preinst for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/preinst.${{ env.NETWORK }} packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/preinst
+        run: cp -Rp packaging/templates/package_scripts/preinst."${NETWORK}" packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/preinst
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/app.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/app.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/app.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/app.toml
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/config.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/config.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/config.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/config.toml
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/client.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/client.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/client.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/client.toml
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying the prerm for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/prerm packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/prerm
+        run: cp -Rp packaging/templates/package_scripts/prerm packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/prerm
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying the postrm for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/postrm.profile packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/postrm
+        run: cp -Rp packaging/templates/package_scripts/postrm.profile packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/postrm
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Copying systemd file for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/systemd/heimdalld-mainnet-sentry.service packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/lib/systemd/system/heimdalld.service
+        run: cp -Rp packaging/templates/systemd/heimdalld-mainnet-sentry.service packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/lib/systemd/system/heimdalld.service
         env:
           ARCH: all
           NODE: sentry
           NETWORK: mainnet
       - name: Building ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }} profile
-        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: all
           NODE: sentry
@@ -118,61 +118,61 @@ jobs:
 
       ### Validator Profiles ###
       - name: Prepping heimdall ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/deb/heimdalld packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: cp -Rp packaging/deb/heimdalld packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying Postinstall script for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/postinst.profile.mainnet packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/postinst
+        run: cp -Rp packaging/templates/package_scripts/postinst.profile.mainnet packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/postinst
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying the prerm for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/prerm packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/prerm
+        run: cp -Rp packaging/templates/package_scripts/prerm packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/prerm
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying preinst for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/preinst.${{ env.NETWORK }} packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/preinst
+        run: cp -Rp packaging/templates/package_scripts/preinst."${NETWORK}" packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/preinst
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/app.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/app.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/app.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/app.toml
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/config.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/config.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/config.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/config.toml
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying config for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/config/${{ env.NETWORK }}/client.toml packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/var/lib/heimdall/config/client.toml
+        run: cp -Rp packaging/templates/config/"${NETWORK}"/client.toml packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/var/lib/heimdall/config/client.toml
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying the postrm for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/package_scripts/postrm.profile packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/DEBIAN/postrm
+        run: cp -Rp packaging/templates/package_scripts/postrm.profile packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/DEBIAN/postrm
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Copying systemd file for ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }}
-        run: cp -rp packaging/templates/systemd/heimdalld-mainnet-validator.service packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}/lib/systemd/system/heimdalld.service
+        run: cp -Rp packaging/templates/systemd/heimdalld-mainnet-validator.service packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"/lib/systemd/system/heimdalld.service
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
       - name: Building heimdall ${{ env.NODE }} on ${{ env.NETWORK }} on ${{ env.ARCH }} profile
-        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: all
           NODE: validator
@@ -180,14 +180,14 @@ jobs:
 
       # Shasum
       - name: shasum the heimdall debian profile package
-        run: cd packaging/deb/ && sha256sum heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}.deb > heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}.deb.checksum
+        run: cd packaging/deb/ && sha256sum heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}".deb > heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}".deb.checksum
         env:
           ARCH: all
           NODE: validator
           NETWORK: mainnet
 
       - name: shasum the heimdall debian profile package
-        run: cd packaging/deb/ && sha256sum heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}.deb > heimdall-${{ env.NETWORK }}-${{ env.NODE }}-config_${{ env.GIT_TAG }}-${{ env.ARCH }}.deb.checksum
+        run: cd packaging/deb/ && sha256sum heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}".deb > heimdall-"${NETWORK}"-"${NODE}"-config_"${GIT_TAG}"-"${ARCH}".deb.checksum
         env:
           ARCH: all
           NODE: sentry
@@ -195,10 +195,12 @@ jobs:
 
       ############ Check and Upload ##########################
       - name: Confirming package built
-        run: ls -ltr packaging/deb/ | grep heimdall
+        run: ls -ltr packaging/deb/*.deb
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.7.0
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
 
       - name: Sign release artifacts with cosign
         run: |
@@ -215,7 +217,7 @@ jobs:
           done
 
       - name: Release heimdall Packages
-        uses: softprops/action-gh-release@v2.2.2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ env.GIT_TAG }}
           make_latest: false

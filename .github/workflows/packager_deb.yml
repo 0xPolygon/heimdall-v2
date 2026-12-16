@@ -2,8 +2,6 @@ name: packager_deb
 
 on:
   push:
-    paths:
-      - '**'
     tags:
       - 'v*.*.*'
       - 'v*.*.*-*'
@@ -14,22 +12,31 @@ jobs:
       id-token: write
       contents: write
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       # Variables
       - name: Adding TAG to ENV
-        run: echo "GIT_TAG=`echo $(git describe --tags --abbrev=0)`" >> $GITHUB_ENV
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+            echo "Invalid release tag"
+            exit 1
+          fi
+          echo "GIT_TAG=$REF_NAME" >> "$GITHUB_ENV"
       - name: adding version
         run: |
-          NUMERIC_VERSION=$( echo ${{ env.GIT_TAG }} | sed 's/[^0-9.]//g' ) 
-          echo "VERSION=$NUMERIC_VERSION" >> $GITHUB_ENV
+          echo "VERSION=${GIT_TAG//[!0-9.]/}" >> "$GITHUB_ENV"
 
       - name: Cleaning repo
         run: make clean
@@ -39,27 +46,28 @@ jobs:
       - name: Making directory structure
         run: mkdir -p packaging/deb/heimdalld/usr/bin
       - name: Copying necessary heimdalld files
-        run: cp -rp build/heimdalld packaging/deb/heimdalld/usr/bin/
+        run: cp -Rp build/heimdalld packaging/deb/heimdalld/usr/bin/
 
       # Control file creation
       - name: create control file
         run: |
-          touch packaging/deb/heimdalld/DEBIAN/control
-          echo "Package: heimdall" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Version: ${{ env.VERSION }}" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Section: base" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Priority: optional" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Architecture: amd64" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Maintainer: devops@polygon.technology" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Description: heimdall binary package" >> packaging/deb/heimdalld/DEBIAN/control
+          {
+            echo "Package: heimdall"
+            echo "Version: $VERSION"
+            echo "Section: base"
+            echo "Priority: optional"
+            echo "Architecture: amd64"
+            echo "Maintainer: devops@polygon.technology"
+            echo "Description: heimdall binary package"
+          } > packaging/deb/heimdalld/DEBIAN/control
 
       - name: Creating package for binary for heimdall ${{ env.ARCH }}
-        run: cp -rp packaging/deb/heimdalld packaging/deb/heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: cp -Rp packaging/deb/heimdalld packaging/deb/heimdall-"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: amd64
 
       - name: Running package build
-        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: amd64
 
@@ -81,46 +89,49 @@ jobs:
       # Control file creation
       - name: create control file
         run: |
-          touch packaging/deb/heimdalld/DEBIAN/control
-          echo "Package: heimdall" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Version: ${{ env.VERSION }}" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Section: base" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Priority: optional" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Architecture: arm64" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Maintainer: devops@polygon.technology" >> packaging/deb/heimdalld/DEBIAN/control
-          echo "Description: heimdall binary package" >> packaging/deb/heimdalld/DEBIAN/control
+          {
+            echo "Package: heimdall"
+            echo "Version: $VERSION"
+            echo "Section: base"
+            echo "Priority: optional"
+            echo "Architecture: arm64"
+            echo "Maintainer: devops@polygon.technology"
+            echo "Description: heimdall binary package"
+          } > packaging/deb/heimdalld/DEBIAN/control
 
       - name: Copying necessary heimdalldfiles
-        run: cp -rp build/heimdalld packaging/deb/heimdalld/usr/bin/
+        run: cp -Rp build/heimdalld packaging/deb/heimdalld/usr/bin/
 
       - name: Creating package for binary for heimdall ${{ env.ARCH }}
-        run: cp -rp packaging/deb/heimdalld packaging/deb/heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: cp -Rp packaging/deb/heimdalld packaging/deb/heimdall-"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: arm64
 
       - name: Running package build
-        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}
+        run: dpkg-deb --build --root-owner-group packaging/deb/heimdall-"${GIT_TAG}"-"${ARCH}"
         env:
           ARCH: arm64
 
       # Shasum
       - name: shasum the heimdall debian package
-        run: cd packaging/deb/ && sha256sum heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}.deb > heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}.deb.checksum
+        run: cd packaging/deb/ && sha256sum heimdall-"${GIT_TAG}"-"${ARCH}".deb > heimdall-"${GIT_TAG}"-"${ARCH}".deb.checksum
         env:
           ARCH: amd64
 
       - name: shasum the heimdall debian package
-        run: cd packaging/deb/ && sha256sum heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}.deb > heimdall-${{ env.GIT_TAG }}-${{ env.ARCH }}.deb.checksum
+        run: cd packaging/deb/ && sha256sum heimdall-"${GIT_TAG}"-"${ARCH}".deb > heimdall-"${GIT_TAG}"-"${ARCH}".deb.checksum
         env:
           ARCH: arm64
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.7.0
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
 
       - name: Sign release artifacts with cosign
         run: |
           shopt -s nullglob
-          artifacts=(packaging/deb/heimdall-${{ env.GIT_TAG }}-*.deb)
+          artifacts=(packaging/deb/heimdall-"${GIT_TAG}"-*.deb)
           if [ ${#artifacts[@]} -eq 0 ]; then
             echo "No artifacts found to sign"
             exit 1
@@ -132,7 +143,7 @@ jobs:
           done
 
       - name: Release heimdall Packages
-        uses: softprops/action-gh-release@v2.2.2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ env.GIT_TAG }}
           make_latest: false
@@ -143,7 +154,7 @@ jobs:
             packaging/deb/heimdall-**.deb.pem
 
       - name: Authenticate with GCP via OIDC
-        uses: google-github-actions/auth@71f986410dfbc7added4569d411d040a91dc6935 # v2.1.5
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           token_format: access_token
           workload_identity_provider: ${{ secrets.GCP_OIDC_PROVIDER }}
@@ -151,7 +162,7 @@ jobs:
           project_id: ${{ secrets.GCP_OIDC_PROJECT_ID }}
 
       - name: Set up gcloud CLI
-        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Upload to GCP (shared buckets)
         env:
