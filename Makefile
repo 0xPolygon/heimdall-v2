@@ -96,7 +96,7 @@ lint:
 ###############################################################################
 
 protoImageName=ghcr.io/cosmos/proto-builder:0.14.0@sha256:93e2035b90e5780b4d56210a88ecb0afed881c7bb828285d4a61a897cebb54fb
-protoImage=$(DOCKER) run --rm -v $(CURDIR):/workspace --workdir /workspace $(protoImageName)
+protoImage=$(DOCKER) run --rm --user $(shell id -u):$(shell id -g) -e HOME=/tmp -v $(CURDIR):/workspace --workdir /workspace $(protoImageName)
 
 proto-all: proto-format proto-lint proto-gen proto-swagger-gen
 

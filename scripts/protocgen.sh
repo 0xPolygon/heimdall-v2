@@ -24,6 +24,6 @@ cd ..
 
 # move proto files to the right places
 cp -R github.com/0xPolygon/heimdall-v2/* ./
-rm -rf github.com/0xPolygon/heimdall-v2
+rm -rf github.com
 
 sh ./scripts/protocgen-pulsar.sh
