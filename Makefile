@@ -9,10 +9,10 @@ GOVULNCHECK_VERSION ?= v1.11.0
 
 # Use the same checkout for the image and its tag.
 DOCKER_TAG ?= $(shell git describe --tags --always)
-VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always 2>/dev/null || echo dev))
+VERSION := $(patsubst v%,%,$(shell git describe --tags --always 2>/dev/null || echo dev))
 CMT_VERSION = $(shell go list -m github.com/cometbft/cometbft | sed 's:.* ::')
 COSMOS_VERSION = $(shell go list -m github.com/cosmos/cosmos-sdk | sed 's:.* ::')
-COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
+COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 
 ldflags = -X github.com/0xPolygon/heimdall-v2/version.Name=heimdall \
 		  -X github.com/0xPolygon/heimdall-v2/version.ServerName=heimdalld \
@@ -142,7 +142,7 @@ mock:
 docker: build-docker
 
 build-docker:
-	docker build --build-arg COMMIT=$(COMMIT) --build-arg VERSION=$(VERSION) -t "0xpolygon/heimdall-v2:$(DOCKER_TAG)" -f Dockerfile .
+	docker build -t "0xpolygon/heimdall-v2:$(DOCKER_TAG)" -f Dockerfile .
 
 push-docker:
 	@echo Pushing docker tag image: $(DOCKER_TAG)

@@ -1,5 +1,4 @@
 build/
-.git
 .env*
 **/*.pem
 **/*.key
