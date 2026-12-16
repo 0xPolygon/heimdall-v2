@@ -29,7 +29,7 @@ For Amoy or mainnet use `heimdallv2-80002` or `heimdallv2-137`, respectively, wi
 
 ## Development checks
 
-Use `make lint` to check changes against `origin/develop`. Run a package sample with `make test TEST_PACKAGES=./x/topup/simulation`. To regenerate protobuf bindings, Swagger and mocks, run `make proto-all mock` with Docker running.
+Use `make lint` to lint the whole tree, or `make lint NEW_FROM_REV=origin/develop` to report only what a branch adds. Run a package sample with `make test TEST_PACKAGES=./x/topup/simulation`. To regenerate protobuf bindings, Swagger and mocks, run `make proto-all mock` with Docker running.
 
 ## How to use the keyring
 
