@@ -88,8 +88,7 @@ lint-deps:
 .PHONY: lint
 # The pinned linter cannot type-check a standard library newer than the one it was built with.
 lint: export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' go.mod)
-lint:
-	@$(GOBIN)/golangci-lint version 2>/dev/null | grep -q "version 2\.11\.4 " || $(MAKE) lint-deps
+lint: lint-deps
 	@$(GOBIN)/golangci-lint run --config ./.golangci.yml $(if $(NEW_FROM_REV),--new-from-rev "$$NEW_FROM_REV")
 
 
