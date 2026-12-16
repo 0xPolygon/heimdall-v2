@@ -2957,6 +2957,56 @@ paths:
           format: uint64
       tags:
         - Query
+  /clerk/latest-indexed-block-time:
+    get:
+      summary: |-
+        GetLatestIndexedBlockTime queries the time of the newest indexed block,
+        which GetRecordListWithTime compares to_time against.
+      operationId: GetLatestIndexedBlockTime
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              block_time:
+                type: string
+                format: int64
+                description: >-
+                  Unix time, in seconds, of the newest indexed block.
+                  GetRecordListWithTime
+
+                  returns an empty list for a to_time at or after it; for an
+                  earlier to_time
+
+                  its answer is settled. Zero while the index is empty.
+            description: |-
+              LatestIndexedBlockTimeResponse is the response type for the
+              GetLatestIndexedBlockTime query.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      tags:
+        - Query
   /clerk/sequence:
     get:
       summary: >-
@@ -6795,6 +6845,23 @@ definitions:
         type: boolean
         description: True if the clerk transaction has already been submitted.
     description: IsClerkTxOldResponse is the response type for the IsClerkTxOld query.
+  heimdallv2.clerk.LatestIndexedBlockTimeResponse:
+    type: object
+    properties:
+      block_time:
+        type: string
+        format: int64
+        description: >-
+          Unix time, in seconds, of the newest indexed block.
+          GetRecordListWithTime
+
+          returns an empty list for a to_time at or after it; for an earlier
+          to_time
+
+          its answer is settled. Zero while the index is empty.
+    description: |-
+      LatestIndexedBlockTimeResponse is the response type for the
+      GetLatestIndexedBlockTime query.
   heimdallv2.clerk.LatestRecordIdResponse:
     type: object
     properties:
