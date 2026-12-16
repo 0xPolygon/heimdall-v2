@@ -52,22 +52,25 @@ build-arm: clean
 	env CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC=aarch64-linux-gnu-gcc CXX=aarch64-linux-gnu-g++ go build $(BUILD_FLAGS) -o build/heimdalld ./cmd/heimdalld
 	@echo "====================================================\n==================Build Successful==================\n===================================================="
 
+TEST_PACKAGES ?= ./...
+TEST_FLAGS ?= -count=1
+
 .PHONY: test
 test:
-	go test ./...
+	go test $(TEST_FLAGS) $(TEST_PACKAGES)
 
 .PHONY: test-coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	@go test ./... \
+	@go test $(TEST_FLAGS) $(TEST_PACKAGES) \
 		-coverprofile=coverage.tmp \
-		-coverpkg=$(COVERAGE_PKGS) \
-		2>&1 | grep -v "coverage:.*of statements in"
+		-coverpkg=$(COVERAGE_PKGS)
 	@echo "Filtering out generated files from coverage report..."
-	@grep -v "_mocks.go" coverage.tmp | grep -v "\.pb\.go" | grep -v "\.pb\.gw\.go" > coverage.out
-	@rm coverage.tmp
+	@grep -Ev '(_mocks?|\.pb(\.gw)?|\.pulsar)\.go:|/(mocks|testutil)/' coverage.tmp > coverage.out
 	@echo "\n=== Coverage Summary (excluding generated files) ==="
-	@go tool cover -func=coverage.out | grep total | awk '{print "Total Coverage: " $$3}'
+	@go tool cover -func=coverage.out -o coverage.tmp
+	@tail -1 coverage.tmp
+	@rm coverage.tmp
 	@echo "\nFull coverage report saved to coverage.out"
 	@echo "To view HTML report, run: go tool cover -html=coverage.out"
 
