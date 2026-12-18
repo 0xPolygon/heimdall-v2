@@ -80,6 +80,65 @@ func (b *borSim) GetBorChainBlockInfoInBatch(_ context.Context, start, end int64
 	return hs, tds, as, nil
 }
 
+// timeScale shortens the simulated delays in these tests. Delays only need to stay on the
+// same side of the ExtendVote windows they are compared with, so most tests run on the
+// production budget with scaled delays.
+const timeScale = 4
+
+func scaled(d time.Duration) time.Duration { return d / timeScale }
+
+// The production values, read at package init before any test changes them.
+var (
+	productionExtendVoteBudget      = extendVoteBudget
+	productionPrefetchTimeout       = prefetchReceiptsTimeout
+	productionSideTxWindow          = sideTxWindow
+	productionSideTxMinSlice        = sideTxMinSlice
+	productionVoteWithSideTxsBudget = voteWithSideTxsBudget
+	productionMilestoneWithSideTxs  = milestoneWithSideTxsBudget
+	productionSideTxAfterWindow     = sideTxAfterWindow
+)
+
+// useBudgetDividedBy divides the ExtendVote budget and every window derived from it by div,
+// so they keep their production ratios.
+func useBudgetDividedBy(t *testing.T, div time.Duration) {
+	t.Helper()
+	orig := []time.Duration{extendVoteBudget, prefetchReceiptsTimeout, sideTxWindow, sideTxMinSlice, voteWithSideTxsBudget, milestoneWithSideTxsBudget, sideTxAfterWindow}
+	t.Cleanup(func() {
+		extendVoteBudget, prefetchReceiptsTimeout, sideTxWindow, sideTxMinSlice = orig[0], orig[1], orig[2], orig[3]
+		voteWithSideTxsBudget, milestoneWithSideTxsBudget, sideTxAfterWindow = orig[4], orig[5], orig[6]
+	})
+	extendVoteBudget, prefetchReceiptsTimeout = productionExtendVoteBudget/div, productionPrefetchTimeout/div
+	sideTxWindow, sideTxMinSlice = productionSideTxWindow/div, productionSideTxMinSlice/div
+	voteWithSideTxsBudget, milestoneWithSideTxsBudget = productionVoteWithSideTxsBudget/div, productionMilestoneWithSideTxs/div
+	sideTxAfterWindow = productionSideTxAfterWindow / div
+}
+
+// The divided budgets keep the production ratios between the ExtendVote windows.
+func TestExtendVoteTimingProductionValues(t *testing.T) {
+	require.Equal(t, 800*time.Millisecond, productionExtendVoteBudget)
+	require.Equal(t, 500*time.Millisecond, productionPrefetchTimeout)
+	require.Equal(t, 250*time.Millisecond, productionSideTxWindow)
+	require.Equal(t, 100*time.Millisecond, productionSideTxMinSlice)
+	require.Equal(t, 300*time.Millisecond, productionVoteWithSideTxsBudget)
+	require.Equal(t, productionExtendVoteBudget/2, productionMilestoneWithSideTxs)
+	require.Equal(t, 25*time.Millisecond, productionSideTxAfterWindow)
+}
+
+// sleepCtx waits d, or until the client gives up on the request. It reports whether d elapsed.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return true
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // fakeL1 is a local stand-in for one validator's Ethereum RPC endpoint. Every request
 // costs `rtt`. Receipts live in L1 block 100; the finalized head is block 90, i.e. the
 // side tx references a real but not-yet-finalized L1 transaction.
@@ -119,11 +178,16 @@ func fakeL1WithLogs(t *testing.T, rtt, batchDelay time.Duration, head uint64, lo
 		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":%s}`, q.ID, receipt(i))
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(rtt)
+		// Read the body first: net/http only notices a client disconnect once it's consumed.
 		body, _ := io.ReadAll(r.Body)
+		if !sleepCtx(r.Context(), rtt) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if bytes.HasPrefix(bytes.TrimSpace(body), []byte("[")) {
-			time.Sleep(batchDelay)
+			if !sleepCtx(r.Context(), batchDelay) {
+				return
+			}
 			var qs []req
 			_ = json.Unmarshal(body, &qs)
 			parts := make([]string, len(qs))
@@ -181,7 +245,9 @@ func fakeBorRPC(t *testing.T, bor *borSim, mu *sync.Mutex, delay time.Duration) 
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		time.Sleep(delay)
+		if !sleepCtx(r.Context(), delay) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasPrefix(strings.TrimSpace(string(body)), "[") {
 			var qs []req
@@ -249,11 +315,12 @@ func TestExtendVote_ProposesWithManySideTxs(t *testing.T) {
 	require.NoError(t, app.MilestoneKeeper.AddMilestone(ctx, milestoneTypes.Milestone{MilestoneId: "1", StartBlock: 0, EndBlock: M, Hash: bor.headers[M].Hash().Bytes(), BorChainId: "test"}))
 	require.NoError(t, app.MilestoneKeeper.SetLastMilestoneBlock(ctx, M))
 
+	useBudgetDividedBy(t, timeScale)
 	// Each validator's own environment: a real helper.ContractCaller pointed at its L1 and Bor endpoints.
 	rtts := []time.Duration{2, 2, 2, 20, 20, 20, 20, 20, 20, 20}
 	callers := make([]*helper.ContractCaller, len(validators))
 	for i := range validators {
-		l1 := fakeL1(t, rtts[i]*time.Millisecond)
+		l1 := fakeL1(t, scaled(rtts[i]*time.Millisecond))
 		t.Cleanup(l1.Close)
 		cc, err := helper.NewContractCaller()
 		require.NoError(t, err)
@@ -357,7 +424,7 @@ func TestExtendVote_ProposesWithManySideTxs(t *testing.T) {
 // mainnet when the fix ships): every validator, including the 20 ms-L1 ones, must emit a vote
 // extension that carries a milestone proposition and that VerifyVoteExtension accepts.
 func TestExtendVote_ProposesWithManySideTxs_Purley(t *testing.T) {
-	requireAllPropose(t, runLoadedHeight(t, 49, 0, 20*time.Millisecond, 0, true))
+	requireAllPropose(t, runLoadedHeight(t, 49, 0, scaled(20*time.Millisecond), 0, true))
 }
 
 // TestMilestoneFirst_SlowSideTx_Purley is the class test: ONE side tx whose L1 call hangs past the
@@ -366,19 +433,19 @@ func TestExtendVote_ProposesWithManySideTxs_Purley(t *testing.T) {
 // This is the test that pins the reorder itself: the 49-topup tests also pass because of the
 // per-round L1 head cache in helper, so they do not prove the ExtendVote order on their own.
 func TestMilestoneFirst_SlowSideTx_Purley(t *testing.T) {
-	requireAllPropose(t, runLoadedHeight(t, 1, 0, 2*time.Second, 0, true))
+	requireAllPropose(t, runLoadedHeight(t, 1, 0, scaled(2*time.Second), 0, true))
 }
 
 // TestMilestoneFirst_SlowSideTx_Legacy is the same class test on the pre-Purley vote path.
 func TestMilestoneFirst_SlowSideTx_Legacy(t *testing.T) {
-	requireAllPropose(t, runLoadedHeight(t, 1, 0, 2*time.Second, 0, false))
+	requireAllPropose(t, runLoadedHeight(t, 1, 0, scaled(2*time.Second), 0, false))
 }
 
 // TestMilestoneFirst_SlowBorKeepsSideTxVotes: the proposition now runs first, so a Bor node that
 // hangs must not use the whole budget. Every validator must still vote on the side tx.
 func TestMilestoneFirst_SlowBorKeepsSideTxVotes(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoadedHeight(t, 1, 0, 2*time.Millisecond, 2*time.Second, purley)
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond / slowBorBudgetDiv, borDelay: 2 * time.Second / slowBorBudgetDiv, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withSideVote, "purley=%v: every validator must vote on the side tx when Bor is slow", purley)
 	}
 }
@@ -388,24 +455,30 @@ func TestMilestoneFirst_SlowBorKeepsSideTxVotes(t *testing.T) {
 // than all of it) must still produce a proposition, as before this change.
 func TestMilestoneFirst_SlowBorNoSideTxsKeepsProposition(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoadedHeight(t, 0, 0, 2*time.Millisecond, slowBorDelay, purley)
+		r := runLoaded(t, loadOpts{rtt: 2 * time.Millisecond, borDelay: slowBorDelay, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withProp, "purley=%v: no side txs, so the proposition keeps the whole budget", purley)
 		// Txs without a side handler (here a fee withdrawal) get no vote, so they reserve no time.
-		r = runLoadedHeight(t, 0, 2, 2*time.Millisecond, slowBorDelay, purley)
+		r = runLoaded(t, loadOpts{plainTxs: 2, rtt: 2 * time.Millisecond, borDelay: slowBorDelay, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withProp, "purley=%v: only plain txs, so the proposition keeps the whole budget", purley)
 	}
 }
 
-// slowBorDelay makes one proposition's Bor round trips take more than half of the 800 ms
-// ExtendVote budget but well under all of it.
-const slowBorDelay = 250 * time.Millisecond
+// The slow-Bor tests divide the budget by slowBorBudgetDiv, not timeScale. Setup and signing
+// don't scale with the budget: on a loaded runner they used up the 100 ms window between half and
+// all of a quarter budget, and the 25 ms side-tx slice left after a quarter-budget milestone cap.
+// slowBorDelay makes one proposition's Bor round trips take more than half of the ExtendVote
+// budget but well under all of it.
+const (
+	slowBorBudgetDiv = 2
+	slowBorDelay     = 250 * time.Millisecond / slowBorBudgetDiv
+)
 
 // TestMilestoneFirst_SlowBorAndSlowPrefetchKeepSideTxVotes: after a slow Bor used its half of the
 // budget, a slow batch prefetch must not use the rest. Single receipt lookups are fast, so every
 // validator must still vote on the side tx.
 func TestMilestoneFirst_SlowBorAndSlowPrefetchKeepSideTxVotes(t *testing.T) {
 	for _, purley := range []bool{false, true} {
-		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond, borDelay: 2 * time.Second, batch: 2 * time.Second, purley: purley})
+		r := runLoaded(t, loadOpts{nTx: 1, rtt: 2 * time.Millisecond / slowBorBudgetDiv, borDelay: 2 * time.Second / slowBorBudgetDiv, batch: 2 * time.Second / slowBorBudgetDiv, purley: purley, budgetDiv: slowBorBudgetDiv})
 		require.Equal(t, 10, r.withSideVote, "purley=%v: prefetch must leave time for side handlers", purley)
 	}
 }
@@ -508,17 +581,22 @@ type loadOpts struct {
 	// event: the side txs are clerk event records backed by a valid StateSynced log, so a
 	// validator with the receipt votes YES (topups in the default fixture can only get NO).
 	event bool
+	// budgetDiv, when set, divides the ExtendVote budget and its windows (useBudgetDividedBy).
+	budgetDiv time.Duration
 }
 
 func runLoadedHeight(t *testing.T, nTx, plainTxs int, rtt, borDelay time.Duration, purley bool) loadResult {
 	t.Helper()
-	return runLoaded(t, loadOpts{nTx: nTx, plainTxs: plainTxs, rtt: rtt, borDelay: borDelay, purley: purley})
+	return runLoaded(t, loadOpts{nTx: nTx, plainTxs: plainTxs, rtt: rtt, borDelay: borDelay, purley: purley, budgetDiv: timeScale})
 }
 
 func runLoaded(t *testing.T, o loadOpts) loadResult {
 	t.Helper()
 	nTx, plainTxs, rtt, borDelay, purley := o.nTx, o.plainTxs, o.rtt, o.borDelay, o.purley
 	const M = uint64(100)
+	if o.budgetDiv > 0 {
+		useBudgetDividedBy(t, o.budgetDiv)
+	}
 	submitter, app, ctx, valKeys := SetupAppWithABCICtxAndValidators(t, 10)
 	// Activate Purley (and the live forks) only for the tested height, after app setup.
 	compact := int64(0)
