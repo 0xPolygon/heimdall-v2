@@ -87,6 +87,10 @@ abci = "socket"
 # so the app can decide if we should keep the connection or not
 filter_peers = false
 
+# Native serving byte bursts; omitted settings use the same defaults in code.
+peer-serving-byte-burst = 3221225472
+peer-serving-peer-byte-burst = 134217728
+
 #######################################################################
 ###                 Advanced Configuration Options                  ###
 #######################################################################
