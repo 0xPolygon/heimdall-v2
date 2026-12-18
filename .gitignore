@@ -14,7 +14,7 @@ logs
 *.iml
 
 # Local heimdall data
-./data
+/data/
 
 # Migration testdata and files
 cmd/heimdalld/cmd/testdata/dump-genesis-mainnet.json
@@ -24,3 +24,7 @@ cmd/heimdalld/cmd/testdata/migrated_dump-genesis-amoy.json
 migration/networks
 
 coverage.out
+/dist/
+coverage.tmp
+.env
+.env.local

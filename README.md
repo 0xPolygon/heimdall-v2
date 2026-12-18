@@ -5,28 +5,31 @@ using forks of [cometBFT](https://github.com/0xPolygon/cometBFT) and [cosmos-sdk
 
 ## Pre-requisites
 
-Make sure you have go1.26+ already installed.
+Install Go 1.26.12 or later (see `go.mod`), Make and a C compiler.
 
 ## Build
 ```bash 
-$ make build
+make build
 ```
-This will produce the binary `heimdalld` in the `build` directory.
+This produces `./build/heimdalld`. Use `make install` to install it on your Go binary path.
 
 ## Initialize heimdall
 ```bash 
-$ heimdalld init <MONIKER_NAME> --chain-id=<NETWORK_NAME>
+./build/heimdalld init local --chain-id=heimdall-local --home ./data
+./build/heimdalld version --long --home ./data
 ```
-You can skip `--chain-id` flag if you want to run this locally (it will default to `heimdall-local`).
-Otherwise, use `heimdallv2-80002` for `amoy`, or `heimdallv2-137` for `mainnet`.
-`<MONIKER_NAME>` is the name of your node, which can be any string you like.
+This creates a local node named `local` in `./data`. Set the chain ID explicitly. Omitting it generates a random test chain ID. The default home without `--home` is `/var/lib/heimdall`.
 
-This command will generate some folders and files in the heimdall home directory (default /var/lib/heimdall).
+For Amoy or mainnet use `heimdallv2-80002` or `heimdallv2-137`, respectively, with the corresponding network genesis and configuration.
 
 ## Run heimdall
 ```bash 
-$ heimdalld start
+./build/heimdalld start --home ./data
 ```
+
+## Development checks
+
+Use `make lint` to lint the whole tree, or `make lint NEW_FROM_REV=origin/develop` to report only what a branch adds. Run a package sample with `make test TEST_PACKAGES=./x/topup/simulation`. To regenerate protobuf bindings, Swagger and mocks, run `make proto-all mock` with Docker running.
 
 ## How to use the keyring
 

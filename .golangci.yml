@@ -2,6 +2,7 @@ version: "2"
 run:
   go: '1.26.12'
   tests: true
+  timeout: 10m
 linters:
   enable:
     - bodyclose
@@ -80,10 +81,8 @@ linters:
         - G115
     govet:
       disable:
-        - deepequalerrors
         - fieldalignment
         - shadow
-        - unsafeptr
       enable-all: true
       settings:
         printf:
