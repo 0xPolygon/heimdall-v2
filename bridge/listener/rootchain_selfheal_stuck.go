@@ -3,7 +3,6 @@ package listener
 import (
 	"context"
 	"strconv"
-	"time"
 
 	"github.com/0xPolygon/heimdall-v2/bridge/util"
 	"github.com/0xPolygon/heimdall-v2/helper"
@@ -22,7 +21,7 @@ func (rl *RootChainListener) stakeNonceStuck(ctx context.Context, id, nextNonce 
 	if err = helper.ExponentialBackoff(func() error {
 		hit, err = rl.getStakeEventRefByNonce(ctx, id, nextNonce)
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		return false
 	}
 
