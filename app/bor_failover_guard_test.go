@@ -94,14 +94,9 @@ func TestInitChainFailsClosedForGenesisBorFailoverProducer(t *testing.T) {
 		Custom: helper.GetDefaultHeimdallConfig(),
 	}
 	appCfg.Custom.BorRPCUrl = "http://primary:8545,http://fallback:8545"
+	t.Cleanup(helper.SnapshotTestConfig())
 	helper.SetTestConfig(appCfg)
 	helper.SetTestPrivPubKey(validatorPrivKeys[0])
-	t.Cleanup(func() {
-		helper.SetTestConfig(helper.CustomAppConfig{
-			Config: *serverconfig.DefaultConfig(),
-			Custom: helper.GetDefaultHeimdallConfig(),
-		})
-	})
 
 	db := dbm.NewMemDB()
 	appOptions := make(simtestutil.AppOptionsMap)
