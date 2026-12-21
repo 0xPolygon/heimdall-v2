@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
@@ -131,20 +132,54 @@ func (s *KeeperTestSuite) TestInitGenesisRestoresExportedPenultimateSet() {
 	require.True(penultimate.Equal(got))
 }
 
-func (s *KeeperTestSuite) TestInitGenesisPenultimateFallsBackToCurrent() {
-	ctx, keeper, require := s.ctx, s.stakeKeeper, s.Require()
-
+// The mainnet and Amoy genesis files carry no penultimate set, and both networks
+// committed their first blocks without that key. Writing one on import changes the
+// stake store hash, so a node syncing from genesis fails on the app hash.
+func (s *KeeperTestSuite) TestInitGenesisWithoutPenultimateSetLeavesKeyUnset() {
 	current := s.makeValidators(0, 4)
 	currentSet := types.NewValidatorSet(current)
 
-	// no PenultimateBlockValidatorSet (legacy/pre-field export)
-	gen := types.NewGenesisState(current, *currentSet, nil)
+	signers := make([]types.ValidatorSigner, len(current))
+	for i, v := range current {
+		signers[i] = types.ValidatorSigner{ValId: v.ValId, Signer: v.Signer}
+	}
 
-	keeper.InitGenesis(ctx, gen)
+	for name, gen := range map[string]*types.GenesisState{
+		"validators only": types.NewGenesisState(current, types.ValidatorSet{}, nil),
+		"current set":     types.NewGenesisState(current, *currentSet, nil),
+		"validator signers": {
+			Validators:          current,
+			CurrentValidatorSet: *currentSet,
+			ValidatorSigners:    signers,
+		},
+	} {
+		s.Run(name, func() {
+			s.SetupTest()
+			ctx, keeper, require := s.ctx, s.stakeKeeper, s.Require()
 
-	got, err := keeper.GetPenultimateBlockValidatorSet(ctx)
-	require.NoError(err)
-	require.Equal(currentSet.Len(), got.Len())
+			keeper.InitGenesis(ctx, gen)
+
+			_, err := keeper.GetPenultimateBlockValidatorSet(ctx)
+			require.ErrorIs(err, collections.ErrNotFound)
+
+			previous, err := keeper.GetPreviousBlockValidatorSet(ctx)
+			require.NoError(err)
+			require.Equal(currentSet.Len(), previous.Len())
+
+			// exporting that state and importing it again must not add the key either
+			exported := keeper.ExportGenesis(ctx)
+			require.NotNil(exported)
+			require.Empty(exported.PenultimateBlockValidatorSet.Validators)
+			require.NotEmpty(exported.ValidatorSigners)
+
+			s.SetupTest()
+			ctx, keeper = s.ctx, s.stakeKeeper
+			keeper.InitGenesis(ctx, exported)
+
+			_, err = keeper.GetPenultimateBlockValidatorSet(ctx)
+			require.ErrorIs(err, collections.ErrNotFound)
+		})
+	}
 }
 
 type genesisKey struct {
@@ -222,6 +257,7 @@ func (s *KeeperTestSuite) seedDivergedStore() (rotatedSigner string) {
 
 	// a previous block set that differs from the current one, as after a set change
 	require.NoError(keeper.UpdatePreviousBlockValidatorSetInStore(ctx, *types.NewValidatorSet(current[:2])))
+	require.NoError(keeper.UpdatePenultimateBlockValidatorSetInStore(ctx, *types.NewValidatorSet(current[:1])))
 
 	return rotatedNew.signer
 }

@@ -33,7 +33,7 @@ const (
 	devnetInitialBlockHeight  = 0
 )
 
-//go:generate mockgen -destination=./mocks/http_client_mock.go -package=mocks . HTTPClient
+//go:generate mockgen -destination=./mocks/i_http_client.go -package=mocks -source=./util.go HTTPClient
 type HTTPClient interface {
 	Get(string) (resp *http.Response, err error)
 }

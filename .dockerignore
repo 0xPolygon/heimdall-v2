@@ -1,0 +1,7 @@
+build/
+.env*
+**/*.pem
+**/*.key
+data/
+dist/
+coverage.*

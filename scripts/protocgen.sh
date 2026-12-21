@@ -1,9 +1,8 @@
-#!/usr/bin/env bash
+#!/bin/sh
+set -euo pipefail
 
 echo "Formatting protobuf files"
 find ./ -name "*.proto" -exec clang-format -i {} \;
-
-set -e
 
 echo "Generating gogo proto code"
 cd proto
@@ -14,7 +13,7 @@ for dir in $proto_dirs; do
     # gogo proto files SHOULD ONLY be generated if this is false
     # we don't want gogo proto to run for proto files which are natively built for google.golang.org/protobuf
     # In Heimdall-V2 this will be always true (all the proto files will pass the below condition)
-    if grep -q "option go_package" "$file" && grep -H -o -c 'option go_package.*cosmossdk.io/api' "$file" | grep -q ':0$'; then
+    if grep -q "option go_package" "$file" && ! grep -q 'option go_package.*cosmossdk.io/api' "$file"; then
       buf generate --template buf.gen.gogo.yaml "$file"
     fi
   done
@@ -23,9 +22,7 @@ done
 cd ..
 
 # move proto files to the right places
-cp -r github.com/0xPolygon/heimdall-v2/* ./
+cp -R github.com/0xPolygon/heimdall-v2/* ./
 rm -rf github.com
 
-go mod tidy
-
-./scripts/protocgen-pulsar.sh
+sh ./scripts/protocgen-pulsar.sh

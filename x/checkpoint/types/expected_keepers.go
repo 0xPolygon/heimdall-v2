@@ -5,6 +5,7 @@ import (
 
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
 	cmTypes "github.com/0xPolygon/heimdall-v2/x/chainmanager/types"
+	milestoneTypes "github.com/0xPolygon/heimdall-v2/x/milestone/types"
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
@@ -24,4 +25,13 @@ type StakeKeeper interface {
 
 type ChainManagerKeeper interface {
 	GetParams(ctx context.Context) (cmTypes.Params, error)
+}
+
+// MilestoneKeeper gives the checkpoint side handler read access to the last
+// stored milestone. A checkpoint is signed over a [start, end] range of bor
+// blocks; milestones are bor's finality. Reading the last milestone lets a
+// signer refuse a checkpoint whose end block is above anything a milestone has
+// finalized, so a checkpoint only covers blocks bor has finalized.
+type MilestoneKeeper interface {
+	GetLastMilestone(ctx context.Context) (*milestoneTypes.Milestone, error)
 }

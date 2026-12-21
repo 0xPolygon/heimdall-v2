@@ -142,7 +142,9 @@ var (
 			Subsystem: "abci",
 			Name:      "extend_vote_elapsed_seconds",
 			Help:      "Wall-clock time elapsed inside ExtendVote at each budget checkpoint, labeled by phase",
-			Buckets:   prometheus.DefBuckets,
+			// Fine steps between 0.1s and 0.5s show the side-tx window (0.25s) and the hard
+			// end of a vote with side txs (0.3s) against the commit window (0.5s).
+			Buckets: []float64{.005, .01, .025, .05, .1, .15, .2, .25, .3, .35, .4, .5, .8, 1, 2.5, 5, 10},
 		},
 		[]string{"phase"},
 	)

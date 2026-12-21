@@ -31,8 +31,9 @@ jobs:
     env:
       BRIDGE_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # diffguard needs full history for merge-base and file history checks.
           fetch-depth: 0
 
@@ -41,17 +42,9 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: git fetch --no-tags origin "refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-diffguard-${{ hashFiles('**/go.sum') }}
-          restore-keys: ${{ runner.os }}-diffguard-
 
       - name: Install diffguard
         run: go install github.com/0xPolygon/diffguard/cmd/diffguard@835413b44e3820700cea0d5e391d1948b458f2e6
@@ -105,7 +98,7 @@ jobs:
             --fail-on none \
             . > diffguard-report.json
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         continue-on-error: true
         with:

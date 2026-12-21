@@ -185,17 +185,23 @@ type CustomConfig struct {
 	MainChainGasTipCap int64 `mapstructure:"main_chain_gas_tip_cap"` // max priority fee per gas for EIP-1559 txs (in wei)
 
 	// config related to bridge
-	CheckpointPollInterval  time.Duration `mapstructure:"checkpoint_poll_interval"` // Poll interval for checkpointer service to send new checkpoints or missing ACK
-	SyncerPollInterval      time.Duration `mapstructure:"syncer_poll_interval"`     // Poll interval for syncer service to sync for changes on the main chain
-	NoACKPollInterval       time.Duration `mapstructure:"noack_poll_interval"`      // Poll interval for ack service to send no-ack in case of no checkpoints
-	ClerkPollInterval       time.Duration `mapstructure:"clerk_poll_interval"`
-	SpanPollInterval        time.Duration `mapstructure:"span_poll_interval"`
-	MilestonePollInterval   time.Duration `mapstructure:"milestone_poll_interval"`
-	EnableSH                bool          `mapstructure:"enable_self_heal"`           // Enable self-healing
-	SHStateSyncedInterval   time.Duration `mapstructure:"sh_state_synced_interval"`   // Interval to self-heal StateSynced events if missing
-	SHStakeUpdateInterval   time.Duration `mapstructure:"sh_stake_update_interval"`   // Interval to self-heal StakeUpdate events if missing
-	SHCheckpointAckInterval time.Duration `mapstructure:"sh_checkpoint_ack_interval"` // Interval to self-heal Checkpoint ACKs (New Header Blocks) events if missing
-	SHMaxDepthDuration      time.Duration `mapstructure:"sh_max_depth_duration"`      // Max duration that allows to suggest self-healing is not needed
+	CheckpointPollInterval time.Duration `mapstructure:"checkpoint_poll_interval"` // Poll interval for checkpointer service to send new checkpoints or missing ACK
+	SyncerPollInterval     time.Duration `mapstructure:"syncer_poll_interval"`     // Poll interval for syncer service to sync for changes on the main chain
+	NoACKPollInterval      time.Duration `mapstructure:"noack_poll_interval"`      // Poll interval for ack service to send no-ack in case of no checkpoints
+	ClerkPollInterval      time.Duration `mapstructure:"clerk_poll_interval"`
+	SpanPollInterval       time.Duration `mapstructure:"span_poll_interval"`
+	MilestonePollInterval  time.Duration `mapstructure:"milestone_poll_interval"`
+	EnableSH               bool          `mapstructure:"enable_self_heal"` // Enable self-healing
+	// DisableMempoolReceiptPrefetch turns off the L1 receipt prefetch started when a side tx
+	// enters the mempool (CheckTx). Off by default, so the prefetch is on, also for config
+	// files written before this option existed. Votes still use the background receipt store.
+	// Set it in app.toml ([custom] section) and restart the node; the usual HEIMDALL_* env
+	// variables do not set it.
+	DisableMempoolReceiptPrefetch bool          `mapstructure:"disable_mempool_receipt_prefetch"`
+	SHStateSyncedInterval         time.Duration `mapstructure:"sh_state_synced_interval"`   // Interval to self-heal StateSynced events if missing
+	SHStakeUpdateInterval         time.Duration `mapstructure:"sh_stake_update_interval"`   // Interval to self-heal StakeUpdate events if missing
+	SHCheckpointAckInterval       time.Duration `mapstructure:"sh_checkpoint_ack_interval"` // Interval to self-heal Checkpoint ACKs (New Header Blocks) events if missing
+	SHMaxDepthDuration            time.Duration `mapstructure:"sh_max_depth_duration"`      // Max duration that allows to suggest self-healing is not needed
 
 	// wait-time-related options
 	NoACKWaitTime time.Duration `mapstructure:"no_ack_wait_time"` // Time ack service waits to clear the buffer and elect the new proposer
@@ -972,17 +978,18 @@ func GetDefaultHeimdallConfig() CustomConfig {
 		MainChainGasFeeCap: DefaultMainChainGasFeeCap,
 		MainChainGasTipCap: DefaultMainChainGasTipCap,
 
-		CheckpointPollInterval:  DefaultCheckpointPollInterval,
-		SyncerPollInterval:      DefaultSyncerPollInterval,
-		NoACKPollInterval:       DefaultNoACKPollInterval,
-		ClerkPollInterval:       DefaultClerkPollInterval,
-		SpanPollInterval:        DefaultSpanPollInterval,
-		MilestonePollInterval:   DefaultMilestonePollInterval,
-		EnableSH:                DefaultEnableSH,
-		SHStateSyncedInterval:   DefaultSHStateSyncedInterval,
-		SHStakeUpdateInterval:   DefaultSHStakeUpdateInterval,
-		SHCheckpointAckInterval: DefaultSHCheckpointAckInterval,
-		SHMaxDepthDuration:      DefaultSHMaxDepthDuration,
+		CheckpointPollInterval:        DefaultCheckpointPollInterval,
+		SyncerPollInterval:            DefaultSyncerPollInterval,
+		NoACKPollInterval:             DefaultNoACKPollInterval,
+		ClerkPollInterval:             DefaultClerkPollInterval,
+		SpanPollInterval:              DefaultSpanPollInterval,
+		MilestonePollInterval:         DefaultMilestonePollInterval,
+		EnableSH:                      DefaultEnableSH,
+		DisableMempoolReceiptPrefetch: false,
+		SHStateSyncedInterval:         DefaultSHStateSyncedInterval,
+		SHStakeUpdateInterval:         DefaultSHStakeUpdateInterval,
+		SHCheckpointAckInterval:       DefaultSHCheckpointAckInterval,
+		SHMaxDepthDuration:            DefaultSHMaxDepthDuration,
 
 		NoACKWaitTime: NoACKWaitTime,
 
@@ -1705,6 +1712,9 @@ func (c *CustomAppConfig) UpdateWithFlags(v *viper.Viper, loggerInstance logger.
 }
 
 func (c *CustomAppConfig) Merge(cc *CustomConfig) {
+	if cc.DisableMempoolReceiptPrefetch {
+		c.Custom.DisableMempoolReceiptPrefetch = true
+	}
 	if cc.EthRPCUrl != "" {
 		c.Custom.EthRPCUrl = cc.EthRPCUrl
 	}

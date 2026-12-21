@@ -15,6 +15,7 @@ coverage:
         informational: false
 
 ignore:
+  - "**/*.pulsar.go"
   - "**/*_mocks.go"           # Generated mock files
   - "helper/mocks/**"         # Generated mock files
   - "**/*.pb.go"              # Generated protobuf files

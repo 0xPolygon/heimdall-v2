@@ -32,6 +32,11 @@ func SetTestConfig(cfg CustomAppConfig) {
 	conf = cfg
 }
 
+// SetTestDisableMempoolReceiptPrefetch sets the disable_mempool_receipt_prefetch option.
+func SetTestDisableMempoolReceiptPrefetch(disable bool) {
+	conf.Custom.DisableMempoolReceiptPrefetch = disable
+}
+
 // SetTestPrivPubKey sets test the private and public keys for testing
 func SetTestPrivPubKey(privKey secp256k1.PrivKey) {
 	privKeyObject = privKey
@@ -47,3 +52,13 @@ func SetTestPrivPubKey(privKey secp256k1.PrivKey) {
 func SetTestInitialHeight(height int64) {
 	initialHeight = height
 }
+
+// HeaderReadsForTest returns how many root chain header reads c carries (started by a vote or
+// by the CheckTx prefetch of a checkpoint ACK). For tests only.
+func HeaderReadsForTest(c *ContractCaller) int { return c.carriedCountForTest(carryHeader) }
+
+// ValidatorReadsForTest returns how many stake manager reads c carries. For tests only.
+func ValidatorReadsForTest(c *ContractCaller) int { return c.carriedCountForTest(carryValidator) }
+
+// CheckpointRootReadsForTest returns how many Bor root hash reads c carries. For tests only.
+func CheckpointRootReadsForTest(c *ContractCaller) int { return c.carriedCountForTest(carryRootHash) }

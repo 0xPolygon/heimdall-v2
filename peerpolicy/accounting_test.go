@@ -40,16 +40,16 @@ func TestServingPeerInflightBoundary(t *testing.T) {
 	g, _ := testGovernor(t, cfg)
 	var leases []servebudget.Lease
 	for i := range maxPeerInflight {
-		l, ok := g.Admit(peerA, servebudget.Request{Family: servebudget.Chunk, Height: uint64(i), MaxBytes: 10})
+		l, ok := g.Admit(peerA, servebudget.Request{Family: servebudget.Block, Height: uint64(i), MaxBytes: 10})
 		require.True(t, ok)
 		leases = append(leases, l)
 	}
-	_, ok := g.Admit(peerA, servebudget.Request{Family: servebudget.Chunk, Height: maxPeerInflight, MaxBytes: 10})
+	_, ok := g.Admit(peerA, servebudget.Request{Family: servebudget.Block, Height: maxPeerInflight, MaxBytes: 10})
 	require.False(t, ok)
 	require.Equal(t, float64(1), testutil.ToFloat64(g.events.WithLabelValues("peer_busy")))
 	require.Zero(t, g.Snapshot(peerA).Risk)
 	leases[0].Finish(false)
-	serve(t, g, peerA, servebudget.Request{Family: servebudget.Chunk, Height: maxPeerInflight, MaxBytes: 10}, 10)
+	serve(t, g, peerA, servebudget.Request{Family: servebudget.Block, Height: maxPeerInflight, MaxBytes: 10}, 10)
 	for _, l := range leases {
 		l.Finish(false)
 	}

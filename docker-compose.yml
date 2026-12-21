@@ -18,7 +18,7 @@ services:
       - HEIMDALL_ETH_RPC_URL=https://sepolia.infura.io/v3/[YOUR_INFURA_PROJECT_ID]
       - HEIMDALL_AMQP_URL=amqp://guest:guest@rabbitmq:5672
     volumes:
-      - ./data:/heimdall
+      - ./data:/var/lib/heimdall
     ports:
       - "26656:26656" # P2P (TCP)
       - "26657:26657" # RPC (TCP)

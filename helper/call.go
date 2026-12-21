@@ -135,7 +135,10 @@ type BorGRPCClienter interface {
 type ContractCaller struct {
 	MainChainClient    *ethclient.Client
 	MainChainRPCClient *rpc.Client
-	MainChainTimeout   time.Duration
+	// MainChainURL is the L1 endpoint; speculative receipt fetches use their own size-bounded
+	// client to it (http/https only).
+	MainChainURL     string
+	MainChainTimeout time.Duration
 
 	BorChainClient    *ethclient.Client
 	BorChainRPCClient *rpc.Client
@@ -179,6 +182,14 @@ type ContractCaller struct {
 	// latestHeaderCache stores the latest main chain header fetched in this round (the
 	// N-confirmations fallback when the finalized API is unavailable).
 	latestHeaderCache *ethTypes.Header
+
+	// receipts keeps L1 receipt fetches alive across heights (see receiptStore). Created on
+	// first use; nil-safe when receiptsOnce is nil (callers built without NewContractCaller).
+	receipts     *receiptStore
+	receiptsOnce *sync.Once
+	// voteCarry keeps contract and Bor reads of side handlers alive across vote windows
+	// (vote_calls.go); nil-safe like receiptsOnce.
+	voteCarry *voteCarry
 }
 
 // contractInstanceKey keys cached bindings by type as well as address, so two
@@ -207,6 +218,7 @@ func NewContractCaller() (*ContractCaller, error) {
 	contractCallerObj.BorChainClient = GetBorClient()
 	contractCallerObj.BorChainTimeout = GetBorChainCallTimeout()
 	contractCallerObj.MainChainRPCClient = GetMainChainRPCClient()
+	contractCallerObj.MainChainURL = config.EthRPCUrl
 	contractCallerObj.BorChainRPCClient = GetBorRPCClient()
 	contractCallerObj.BorChainGrpcFlag = config.BorGRPCFlag
 	if client := GetBorGRPCClient(); client != nil {
@@ -219,6 +231,8 @@ func NewContractCaller() (*ContractCaller, error) {
 	contractCallerObj.prefetchMu = &sync.RWMutex{}
 	contractCallerObj.prefetchedReceipts = make(map[common.Hash]*ethTypes.Receipt)
 	contractCallerObj.finalizedHeaderCache = nil
+	contractCallerObj.receiptsOnce = &sync.Once{}
+	contractCallerObj.voteCarry = newVoteCarry()
 
 	if err := populateABIs(contractCallerObj); err != nil {
 		return nil, err
@@ -254,7 +268,7 @@ func cachedBinding[T any](c *ContractCaller, address string, backend bind.Contra
 
 // GetRootChainInstance returns the RootChain contract instance for a selected chain
 func (c *ContractCaller) GetRootChainInstance(rootChainAddress string) (*rootchain.Rootchain, error) {
-	return cachedBinding(c, rootChainAddress, mainChainClient, rootchain.NewRootchain)
+	return cachedBinding(c, rootChainAddress, c.MainChainClient, rootchain.NewRootchain)
 }
 
 // GetStakingInfoInstance returns the stakingInfo contract instance for a selected chain
@@ -301,25 +315,46 @@ func (c *ContractCaller) GetHeaderInfo(ctx context.Context, headerID uint64, roo
 	proposer string,
 	err error,
 ) {
+	// Inside a vote the read outlives a short window, so a retry can use it (vote_calls.go).
+	h, err := voteCall(ctx, c, headerKeyOf(rootChainInstance, headerID, childBlockInterval), c.MainChainTimeout, headerFound,
+		func(ctx context.Context) (rootHeader, error) {
+			return c.readHeaderInfo(ctx, headerID, rootChainInstance, childBlockInterval)
+		})
+	if err != nil {
+		return root, start, end, createdAt, proposer, err
+	}
+	return h.root, h.start, h.end, h.createdAt, h.proposer, nil
+}
+
+// readHeaderInfo reads checkpoint headerID from the root chain contract.
+func (c *ContractCaller) readHeaderInfo(ctx context.Context, headerID uint64, rootChainInstance *rootchain.Rootchain, childBlockInterval uint64) (rootHeader, error) {
 	checkpointBigInt := big.NewInt(0).Mul(big.NewInt(0).SetUint64(headerID), big.NewInt(0).SetUint64(childBlockInterval))
 
 	callCtx, cancel := context.WithTimeout(ctx, c.MainChainTimeout)
 	defer cancel()
 	headerBlock, err := rootChainInstance.HeaderBlocks(&bind.CallOpts{Context: callCtx}, checkpointBigInt)
 	if err != nil {
-		return root, start, end, createdAt, proposer, errors.New("unable to fetch checkpoint block")
+		return rootHeader{}, errors.New("unable to fetch checkpoint block")
 	}
 
-	return headerBlock.Root,
-		headerBlock.Start.Uint64(),
-		headerBlock.End.Uint64(),
-		headerBlock.CreatedAt.Uint64(),
-		headerBlock.Proposer.String(),
-		nil
+	return rootHeader{
+		root:      headerBlock.Root,
+		start:     headerBlock.Start.Uint64(),
+		end:       headerBlock.End.Uint64(),
+		createdAt: headerBlock.CreatedAt.Uint64(),
+		proposer:  headerBlock.Proposer.String(),
+	}, nil
 }
 
 // GetRootHash get root hash from the bor chain for the corresponding start and end block
 func (c *ContractCaller) GetRootHash(ctx context.Context, start, end, checkpointLength uint64) ([]byte, error) {
+	// Inside a vote the read outlives a short window, so a retry can use it (vote_calls.go).
+	return voteCall(ctx, c, rootHashKeyOf(start, end, checkpointLength), c.BorChainTimeout, rootHashRead,
+		func(ctx context.Context) ([]byte, error) { return c.readRootHash(ctx, start, end, checkpointLength) })
+}
+
+// readRootHash reads the root hash of Bor blocks start..end.
+func (c *ContractCaller) readRootHash(ctx context.Context, start, end, checkpointLength uint64) ([]byte, error) {
 	noOfBlock := end - start + 1
 
 	if start > end {
@@ -430,13 +465,21 @@ func (c *ContractCaller) GetBalance(address common.Address) (*big.Int, error) {
 }
 
 // GetValidatorInfo get validator info
-func (c *ContractCaller) GetValidatorInfo(ctx context.Context, valID uint64, stakeManagerInstance *stakemanager.Stakemanager) (validator types.Validator, err error) {
+func (c *ContractCaller) GetValidatorInfo(ctx context.Context, valID uint64, stakeManagerInstance *stakemanager.Stakemanager) (types.Validator, error) {
+	if !isVoteReceiptsCtx(ctx) || c.voteCarry == nil {
+		return c.readValidatorInfo(ctx, valID, stakeManagerInstance, common.Hash{})
+	}
+	return c.voteValidatorInfo(ctx, valID, stakeManagerInstance)
+}
+
+// readValidatorInfo reads validator valID from the stake manager.
+func (c *ContractCaller) readValidatorInfo(ctx context.Context, valID uint64, stakeManagerInstance *stakemanager.Stakemanager, head common.Hash) (validator types.Validator, err error) {
 	callCtx, cancel := context.WithTimeout(ctx, c.MainChainTimeout)
 	defer cancel()
 
 	// StakingInfo.getStakerDetails calls ValidatorShare.validatorRewards(), which the deployed
 	// ValidatorShare no longer has, so it reverts for every validator. validators() has what is needed.
-	stakerDetails, err := stakeManagerInstance.Validators(&bind.CallOpts{Context: callCtx}, new(big.Int).SetUint64(valID))
+	stakerDetails, err := stakeManagerInstance.Validators(&bind.CallOpts{Context: callCtx, BlockHash: head}, new(big.Int).SetUint64(valID))
 	if err != nil {
 		Logger.Error("Error fetching validator information from stake manager", "validatorId", valID, "error", err)
 		return
@@ -459,7 +502,7 @@ func (c *ContractCaller) GetValidatorInfo(ctx context.Context, valID uint64, sta
 	return validator, nil
 }
 
-// GetMainChainBlock returns main chain block header
+// GetMainChainBlock returns main chain block header. Its Hash() may not be the L1 block hash (see l1HeaderWithHash).
 func (c *ContractCaller) GetMainChainBlock(ctx context.Context, blockNum *big.Int) (header *ethTypes.Header, err error) {
 	callCtx, cancel := context.WithTimeout(ctx, c.MainChainTimeout)
 	defer cancel()
@@ -487,8 +530,10 @@ func (c *ContractCaller) GetMainChainFinalizedBlock(ctx context.Context) (header
 	return latestFinalizedBlock, nil
 }
 
-// getOrFetchReceipt returns a receipt from prefetched receipts or fetches from L1.
-func (c *ContractCaller) getOrFetchReceipt(ctx context.Context, tx common.Hash) (*ethTypes.Receipt, error) {
+// getOrFetchReceiptFinal returns a receipt from prefetched receipts or fetches it from L1. final is
+// true when the receipt store has already proven the receipt's block is at or below the L1
+// finalized block.
+func (c *ContractCaller) getOrFetchReceiptFinal(ctx context.Context, tx common.Hash) (*ethTypes.Receipt, bool, error) {
 	c.prefetchMu.RLock()
 	var cachedReceipt *ethTypes.Receipt
 	if c.prefetchedReceipts != nil {
@@ -498,7 +543,16 @@ func (c *ContractCaller) getOrFetchReceipt(ctx context.Context, tx common.Hash) 
 
 	if cachedReceipt != nil {
 		Logger.Debug("Receipt found in prefetched receipts", "tx", tx.Hex())
-		return cachedReceipt, nil
+		return cachedReceipt, false, nil
+	}
+
+	// The store fetch is not tied to ctx: when ctx ends (the vote's side-tx window) the fetch
+	// keeps going and a later height finds the receipt ready.
+	// Only the vote path uses (and creates) the store; queries and the bridge fetch directly.
+	if isVoteReceiptsCtx(ctx) {
+		if receipt, final, err, ok := c.waitStoredReceipt(ctx, tx); ok {
+			return receipt, final, err
+		}
 	}
 
 	Logger.Debug("Fetching the receipt from the main chain", "tx", tx.Hex())
@@ -506,15 +560,15 @@ func (c *ContractCaller) getOrFetchReceipt(ctx context.Context, tx common.Hash) 
 	receipt, err := c.GetMainTxReceipt(ctx, tx)
 	if err != nil {
 		Logger.Error("Error while fetching receipt from ethereum", "txHash", tx.Hex(), "error", err)
-		return nil, err
+		return nil, false, err
 	}
 
 	if receipt == nil {
 		Logger.Error("Tx receipt not found on ethereum chain", "txHash", tx.Hex())
-		return nil, errors.New("ethereum tx receipt not found")
+		return nil, false, errors.New("ethereum tx receipt not found")
 	}
 
-	return receipt, nil
+	return receipt, false, nil
 }
 
 // GetMainChainBlockTime returns main chain block time
@@ -533,6 +587,13 @@ func (c *ContractCaller) GetMainChainBlockTime(ctx context.Context, blockNum uin
 
 // GetBorChainBlock returns bor chain block header
 func (c *ContractCaller) GetBorChainBlock(ctx context.Context, blockNum *big.Int) (header *ethTypes.Header, err error) {
+	if blockNum == nil && isVoteReceiptsCtx(ctx) {
+		return voteCall(ctx, c, carryKey{kind: carryBorHead}, c.BorChainTimeout, func(h *ethTypes.Header) bool { return h != nil && h.Number != nil }, func(ctx context.Context) (*ethTypes.Header, error) { return c.readBorHeader(ctx, nil) })
+	}
+	return c.readBorHeader(ctx, blockNum)
+}
+
+func (c *ContractCaller) readBorHeader(ctx context.Context, blockNum *big.Int) (header *ethTypes.Header, err error) {
 	defer metrics.RecordBorRPCCallDuration("get_bor_chain_block", time.Now())
 
 	ctx, cancel := context.WithTimeout(ctx, c.BorChainTimeout)
@@ -784,7 +845,7 @@ func (c *ContractCaller) IsTxConfirmed(ctx context.Context, txHash common.Hash, 
 
 // GetConfirmedTxReceipt returns a tx receipt only if it is finalized (or has the required confirmations).
 func (c *ContractCaller) GetConfirmedTxReceipt(ctx context.Context, tx common.Hash, requiredConfirmations uint64) (*ethTypes.Receipt, error) {
-	receipt, err := c.getOrFetchReceipt(ctx, tx)
+	receipt, final, err := c.getOrFetchReceiptFinal(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -795,18 +856,41 @@ func (c *ContractCaller) GetConfirmedTxReceipt(ctx context.Context, tx common.Ha
 
 	receiptBlockNumber := receipt.BlockNumber.Uint64()
 	round := c.snapshotPrefetchRound()
+	done, cachedErr := round.checkCachedFinalized(receiptBlockNumber)
+	if isVoteReceiptsCtx(ctx) && cachedErr != nil {
+		return nil, cachedErr
+	}
 
-	if done, err := round.checkCachedFinalized(receiptBlockNumber); done {
-		if err != nil {
-			return nil, err
-		}
+	// The store observed a finalized block at or above the receipt's block before fetching it,
+	// and the latest observed number still covers it: no new L1 head lookup at vote time.
+	if final {
 		return receipt, nil
+	}
+
+	// In a vote, decide from the numbers the store reads in the background when they are fresh:
+	// no head lookup has to fit in the short window (finality and confirmation rules unchanged).
+	if done, err := c.voteFinalityFromStore(ctx, receiptBlockNumber, requiredConfirmations, !done, round.latest); done {
+		return receiptOrError(receipt, err)
+	}
+
+	if done {
+		return receiptOrError(receipt, cachedErr)
+	}
+
+	// The vote window has closed: no finality lookup can succeed now, and the weaker
+	// N-confirmations fallback below must not be used instead.
+	if isVoteReceiptsCtx(ctx) && ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 
 	// Never skip the finalized lookup based on an earlier failure: the caller is shared with
 	// other paths (queries, bridge), and a failure there must not move a vote onto the weaker
 	// N-confirmations rule below.
-	if finalized := c.fetchFinalizedHeader(ctx, round.gen); finalized != nil {
+	finalized, lookupErr := c.fetchFinalizedHeader(ctx, round.gen)
+	if isVoteReceiptsCtx(ctx) && lookupErr != nil && !finalizedTagUnsupported(lookupErr) {
+		return nil, lookupErr
+	}
+	if finalized != nil {
 		if receiptBlockNumber > finalized.Number.Uint64() {
 			return nil, errAheadOfFinalized
 		}
@@ -822,6 +906,13 @@ func (c *ContractCaller) GetConfirmedTxReceipt(ctx context.Context, tx common.Ha
 		return nil, err
 	}
 
+	return receipt, nil
+}
+
+func receiptOrError(receipt *ethTypes.Receipt, err error) (*ethTypes.Receipt, error) {
+	if err != nil {
+		return nil, err
+	}
 	return receipt, nil
 }
 
@@ -866,13 +957,14 @@ func (s prefetchRoundSnapshot) checkCachedFinalized(receiptBlockNumber uint64) (
 
 // fetchFinalizedHeader looks up the finalized L1 header and caches it if no new round started
 // meanwhile. It returns nil when the finalized API is not available.
-func (c *ContractCaller) fetchFinalizedHeader(ctx context.Context, gen uint64) *ethTypes.Header {
+func (c *ContractCaller) fetchFinalizedHeader(ctx context.Context, gen uint64) (*ethTypes.Header, error) {
 	finalized, err := c.GetMainChainFinalizedBlock(ctx)
 	if err != nil {
 		Logger.Error("Error getting latest finalized main chain block", "error", err)
+		return nil, err
 	}
 	if finalized == nil || finalized.Number == nil {
-		return nil
+		return nil, errors.New("finalized header has no number")
 	}
 	Logger.Debug("Fetched latest finalized main chain block", "blockNumber", finalized.Number.Uint64())
 
@@ -882,34 +974,41 @@ func (c *ContractCaller) fetchFinalizedHeader(ctx context.Context, gen uint64) *
 	}
 	c.prefetchMu.Unlock()
 
-	return finalized
+	return finalized, nil
 }
 
 // latestHeaderForRound returns the latest L1 header, looked up once per ExtendVote round.
 // Outside a round it is looked up on every call.
 func (c *ContractCaller) latestHeaderForRound(ctx context.Context, s prefetchRoundSnapshot) (*ethTypes.Header, error) {
-	latest := s.latest
-	if !s.inRound || latest == nil {
-		var err error
+	if s.inRound && s.latest != nil && s.latest.Number != nil {
+		return s.latest, nil
+	}
+	var latest *ethTypes.Header
+	var err error
+	if isVoteReceiptsCtx(ctx) {
+		latest, err = c.sampleVoteHead(ctx)
+	} else {
 		latest, err = c.GetMainChainBlock(ctx, nil)
-		if err != nil {
-			Logger.Error("Error getting latest main chain block", "error", err)
-			return nil, err
-		}
-		if s.inRound && latest != nil && latest.Number != nil {
-			c.prefetchMu.Lock()
-			if c.prefetchRoundActive && c.prefetchRoundGen == s.gen {
-				c.latestHeaderCache = latest
-			}
-			c.prefetchMu.Unlock()
-		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	if latest == nil || latest.Number == nil {
 		return nil, errors.New("latest main chain block header or number is nil")
 	}
-	Logger.Debug("Fetched latest main chain block", "blockNumber", latest.Number.Uint64())
-
-	return latest, nil
+	if !s.inRound {
+		return latest, nil
+	}
+	c.prefetchMu.Lock()
+	defer c.prefetchMu.Unlock()
+	if !c.prefetchRoundActive || c.prefetchRoundGen != s.gen {
+		return latest, nil
+	}
+	// Parallel reads within one vote must agree on its head.
+	if c.latestHeaderCache == nil {
+		c.latestHeaderCache = latest
+	}
+	return c.latestHeaderCache, nil
 }
 
 func checkConfirmations(latestNum, receiptBlockNumber, required uint64) error {
@@ -1056,6 +1155,13 @@ func (c *ContractCaller) CurrentStateCounter(stateSenderInstance *statesender.St
 // CheckIfBlocksExist - check if the given block number exists on the local chain.
 // Here we check if the block number exists by fetching the header from the bor chain.
 func (c *ContractCaller) CheckIfBlocksExist(ctx context.Context, number uint64) (bool, error) {
+	// Inside a vote the read outlives a short window, so a retry can use it (vote_calls.go).
+	return voteCall(ctx, c, blocksExistKeyOf(number), c.BorChainTimeout, blocksExist,
+		func(ctx context.Context) (bool, error) { return c.checkIfBlocksExist(ctx, number) })
+}
+
+// checkIfBlocksExist reports whether Bor has block number.
+func (c *ContractCaller) checkIfBlocksExist(ctx context.Context, number uint64) (bool, error) {
 	callCtx, cancel := context.WithTimeout(ctx, c.BorChainTimeout)
 	defer cancel()
 

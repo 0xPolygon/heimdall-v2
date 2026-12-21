@@ -7,6 +7,7 @@ import (
 
 	"github.com/cometbft/cometbft/blocksync"
 	"github.com/cometbft/cometbft/p2p/servebudget"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,15 +35,17 @@ func TestServingStateCapacityHeadroom(t *testing.T) {
 					l, ok := g.Admit(fmt.Sprintf("%040x", id), servebudget.Request{Family: servebudget.Chunk, MaxBytes: size})
 					if ok {
 						t.Cleanup(func() { l.Finish(false) })
-						require.True(t, l.Prepare(size))
+						if size > 1 {
+							queue(t, l, size)
+						}
 					}
 				}
-				require.Positive(t, pool.stateInflight)
 				require.LessOrEqual(t, pool.stateMemory, pool.memoryCap/2)
 				require.LessOrEqual(t, pool.stateInflight, pool.inflightCap/2)
 				if size == 1 {
 					require.Equal(t, pool.inflightCap/2, pool.stateInflight)
 				} else {
+					require.Zero(t, pool.stateInflight, "queued chunks must not hold shared concurrency slots")
 					require.Greater(t, pool.stateMemory+2*size, pool.memoryCap/2)
 				}
 				*now += 20 * time.Second
@@ -79,5 +82,44 @@ func TestServingStateLeaseSettlement(t *testing.T) {
 				require.Zero(t, g.peers[peerA].memory[0])
 			})
 		}
+	}
+}
+
+func TestServingPublicStateQueueBound(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.ProtectedIDs = []string{peerB}
+	g, _ := testGovernor(t, cfg)
+	for _, family := range []servebudget.Family{servebudget.Chunk, servebudget.Snapshot} {
+		var queued []servebudget.Lease
+		for height := uint64(1); height <= maxPublicStatePending; height++ {
+			l, ok := g.Admit(peerA, servebudget.Request{Family: family, Height: height, MaxBytes: 1 << 20})
+			require.True(t, ok)
+			queue(t, l, 1<<20)
+			queued = append(queued, l)
+		}
+		before := testutil.ToFloat64(g.events.WithLabelValues("peer_busy"))
+		_, ok := g.Admit(peerA, servebudget.Request{Family: family, Height: 99, MaxBytes: 1 << 20})
+		require.False(t, ok, "a public peer may queue only %d state payloads", maxPublicStatePending)
+		require.Equal(t, before+1, testutil.ToFloat64(g.events.WithLabelValues("peer_busy")))
+		l, ok := g.Admit(peerA, servebudget.Request{Family: servebudget.Block, Height: 99, MaxBytes: 1 << 20})
+		require.True(t, ok, "the state bound must not limit block serving")
+		l.Finish(false)
+		queued[0].Finish(true)
+		l, ok = g.Admit(peerA, servebudget.Request{Family: family, Height: 99, MaxBytes: 1 << 20})
+		require.True(t, ok, "a finished payload frees its state queue slot")
+		l.Finish(false)
+		for _, l := range queued[1:] {
+			l.Finish(true)
+		}
+		require.Zero(t, g.peers[peerA].stateInflight)
+	}
+	var protected []servebudget.Lease
+	for height := uint64(1); height <= maxPublicStatePending+1; height++ {
+		l, ok := g.Admit(peerB, servebudget.Request{Family: servebudget.Chunk, Height: height, MaxBytes: 1 << 20})
+		require.True(t, ok, "protected peers keep their pool's allowance")
+		protected = append(protected, l)
+	}
+	for _, l := range protected {
+		l.Finish(false)
 	}
 }

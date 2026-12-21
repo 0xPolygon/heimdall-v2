@@ -284,6 +284,9 @@ clerk_poll_interval = "10s"
 span_poll_interval = "1m0s"
 milestone_poll_interval = "30s"
 enable_self_heal = "false"
+# Set to true to stop fetching L1 receipts when a side tx enters the mempool (votes still fetch).
+# Set it here and restart the node to apply (the usual HEIMDALL_* env variables do not set it).
+disable_mempool_receipt_prefetch = "false"
 sh_state_synced_interval = "3h0m0s"
 sh_stake_update_interval = "3h0m0s"
 sh_checkpoint_ack_interval = "30m0s"

@@ -39,6 +39,13 @@ service Query {
     option (cosmos.query.v1.module_query_safe) = true;
     option (google.api.http).get = "/clerk/time";
   }
+  // GetLatestIndexedBlockTime queries the time of the newest indexed block,
+  // which GetRecordListWithTime compares to_time against.
+  rpc GetLatestIndexedBlockTime(LatestIndexedBlockTimeRequest)
+      returns (LatestIndexedBlockTimeResponse) {
+    option (cosmos.query.v1.module_query_safe) = true;
+    option (google.api.http).get = "/clerk/latest-indexed-block-time";
+  }
   // GetRecordSequence queries the sequence number for a specific event record.
   rpc GetRecordSequence(RecordSequenceRequest)
       returns (RecordSequenceResponse) {
@@ -121,6 +128,19 @@ message RecordSequenceResponse {
 message IsClerkTxOldResponse {
   // True if the clerk transaction has already been submitted.
   bool is_old = 1 [ (amino.dont_omitempty) = true ];
+}
+
+// LatestIndexedBlockTimeRequest is the request type for the
+// GetLatestIndexedBlockTime query.
+message LatestIndexedBlockTimeRequest {}
+
+// LatestIndexedBlockTimeResponse is the response type for the
+// GetLatestIndexedBlockTime query.
+message LatestIndexedBlockTimeResponse {
+  // Unix time, in seconds, of the newest indexed block. GetRecordListWithTime
+  // returns an empty list for a to_time at or after it; for an earlier to_time
+  // its answer is settled. Zero while the index is empty.
+  int64 block_time = 1 [ (amino.dont_omitempty) = true ];
 }
 
 // LatestRecordIdRequest is the request type for the GetLatestRecordId query.
