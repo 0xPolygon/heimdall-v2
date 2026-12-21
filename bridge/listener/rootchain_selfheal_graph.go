@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -238,7 +237,7 @@ func (rl *RootChainListener) getStateSynced(ctx context.Context, stateId int64) 
 	if err = helper.ExponentialBackoff(func() error {
 		hit, err = rl.queryStateSyncedHit(ctx, stateId)
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		return nil, err
 	}
 
@@ -257,7 +256,7 @@ func (rl *RootChainListener) getStateSynced(ctx context.Context, stateId int64) 
 	if err = helper.ExponentialBackoff(func() error {
 		receipt, err = rl.contractCaller.MainChainClient.TransactionReceipt(ctx, common.HexToHash(hit.TransactionHash))
 		return err
-	}, 3, time.Second); err != nil {
+	}, 3, selfHealBackoffWait); err != nil {
 		return nil, fmt.Errorf("self-healing: failed to fetch L1 receipt for tx %s: %w", hit.TransactionHash, err)
 	}
 
