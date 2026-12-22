@@ -243,6 +243,9 @@ addr_book_strict = true
 # Maximum number of inbound peers
 max_num_inbound_peers = 100
 
+# Rotate one silent peer per minute when ordinary inbound slots are full. Set to 0s to disable.
+inbound_peer_idle_timeout = "10m"
+
 # Maximum number of outbound peers to connect to, excluding persistent peers
 max_num_outbound_peers = 100
 
