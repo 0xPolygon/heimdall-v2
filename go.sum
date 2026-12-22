@@ -98,8 +98,8 @@ github.com/0xPolygon/cometbft v0.3.17-polygon h1:oo4+iDdnfhvPVZqqgkrH2jARtHUF8Mq
 github.com/0xPolygon/cometbft v0.3.17-polygon/go.mod h1:Uqby0thKg1zCPQ/cwPhRpNRJdwxvo7ncRDLy0NVllKQ=
 github.com/0xPolygon/cometbft-db v0.14.1-polygon h1:sMlEPISgW0Wm9bC3bnLVPiPnyZ9EOuWJxoAV8ujrN3o=
 github.com/0xPolygon/cometbft-db v0.14.1-polygon/go.mod h1:KHP1YghilyGV/xjD5DP3+2hyigWx0WTp9X+0Gnx0RxQ=
-github.com/0xPolygon/cosmos-sdk v0.2.20-polygon h1:8HUjx/YWuOl+xej/Q8hOHkMPtOr33Xnv2PzOT09as38=
-github.com/0xPolygon/cosmos-sdk v0.2.20-polygon/go.mod h1:lCyL28U/KMKqDZMxgL7ZGwj5R67m+YEVcgQwQ/aO63s=
+github.com/0xPolygon/cosmos-sdk v0.2.21-polygon h1:QK9lEFb+MOWst0soVlarsORTuNSrMJI98rjM5L+VBAc=
+github.com/0xPolygon/cosmos-sdk v0.2.21-polygon/go.mod h1:aC2UFl02T/F3ZW5XjmRTXxShUIBYjbyufxaYjT2OuGA=
 github.com/0xPolygon/cosmos-sdk/api v0.7.6-0.20250429154832-7177ebac408e h1:RLUwoGYtf4IahtrMHTJdesTXM+ggz+2iikaxmViCNGo=
 github.com/0xPolygon/cosmos-sdk/api v0.7.6-0.20250429154832-7177ebac408e/go.mod h1:IcxpYS5fMemZGqyYtErK7OqvdM0C8kdW3dq8Q/XIG38=
 github.com/0xPolygon/cosmos-sdk/client/v2 v2.0.0-beta.6 h1:+6AxZcMTWHaRHV0HILf/rADWexzB4FJckdO/DnUlk+s=
