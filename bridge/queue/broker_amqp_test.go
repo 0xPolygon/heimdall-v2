@@ -433,7 +433,7 @@ func TestBrokerAMQPClosedChannelErrors(t *testing.T) {
 
 func TestConnectorAMQPRunsTasks(t *testing.T) {
 	cnf := amqpTestConfig(t)
-	qc, err := newConnector(cnf)
+	qc, err := newConnector(cnf, cnf.DefaultQueue+".legacy")
 	require.NoError(t, err)
 	t.Cleanup(func() { deleteQueues(t, cnf.Broker, cnf.DefaultQueue) })
 
