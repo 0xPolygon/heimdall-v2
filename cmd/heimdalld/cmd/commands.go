@@ -112,6 +112,7 @@ func GetSignerInfo(pub crypto.PubKey, privKey []byte) ValidatorAccountFormatter 
 // It returns cmtcfg.DefaultConfig if no custom configuration is required for the application.
 func initCometBFTConfig() *cmtcfg.Config {
 	customCMTConfig := cmtcfg.DefaultConfig()
+	customCMTConfig.P2P.InboundPeerIdleTimeout = 10 * time.Minute
 
 	customCMTConfig.Consensus.TimeoutPropose = 1000 * time.Millisecond
 	customCMTConfig.Consensus.TimeoutProposeDelta = 200 * time.Millisecond
