@@ -2,7 +2,9 @@ package processor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +18,10 @@ import (
 	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/gogoproto/proto"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xPolygon/heimdall-v2/bridge/util"
@@ -184,7 +188,6 @@ func TestCheckpointProcessor_Constants(t *testing.T) {
 			errMsgCpCalculatingNextCheckpoint,
 			errMsgCpSendingCheckpointToHeimdall,
 			errMsgCpUnmarshallingEvent,
-			errMsgCpCheckingCurrentProposer,
 			errMsgCpSendingCheckpointToRootChain,
 			errMsgCpUnmarshallingEventFromRootChain,
 			errMsgCpParsingEvent,
@@ -233,7 +236,7 @@ func TestCheckpointProcessor_Constants(t *testing.T) {
 			infoMsgCpNotProposer,
 			infoMsgCpReceivedCheckpointToRootChainRequest,
 			infoMsgCpProcessingCheckpointConfirmationEvent,
-			infoMsgCpNotCurrentProposerOrAlreadySent,
+			infoMsgCpNotCheckpointProposerOrAlreadySent,
 			infoMsgCpCheckpointAlreadyInBuffer,
 			infoMsgCpWaitingForBlocks,
 			infoMsgCpRootHashCalculated,
@@ -444,4 +447,86 @@ func TestSendCheckpointToHeimdall_WaitsForConfirmations(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorContains(t, cp.sendCheckpointToHeimdall(string(header)), "less than confirmations required")
+}
+
+// The validator that proposed a checkpoint submits it, even when a no-ack has already rotated the
+// current proposer by the time its bridge processes the event.
+func TestSendCheckpointToRootChain_SubmittedByItsProposer(t *testing.T) {
+	// Not parallel: points the global helper config, client and key at a stub.
+	helper.SetTestPrivPubKey(secp256k1.GenPrivKey())
+	self, err := helper.GetAddressString()
+	require.NoError(t, err)
+	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
+	const other = "0x44444baa7e42ed432556acd1e47c546793f9e165"
+
+	heimdall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var resp proto.Message
+		switch r.URL.Path {
+		case "/stake/proposers/current":
+			resp = &staketypes.QueryCurrentProposerResponse{Validator: staketypes.Validator{Signer: other}}
+		case util.ChainManagerParamsURL:
+			resp = &chainmanagertypes.QueryParamsResponse{Params: chainmanagertypes.DefaultParams()}
+		case util.CheckpointParamsURL:
+			resp = &checkpointtypes.QueryParamsResponse{Params: checkpointtypes.DefaultParams()}
+		default:
+			t.Errorf("unexpected heimdall path: %s", r.URL.Path)
+			return
+		}
+		body, err := cdc.MarshalJSON(resp)
+		require.NoError(t, err)
+		_, _ = w.Write(body)
+	}))
+	defer heimdall.Close()
+
+	// L1 already has blocks 0-63, so the checkpoint starting at 64 is the next one
+	l1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID json.RawMessage `json:"id"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":"0x%064x"}`, req.ID, 63)
+	}))
+	defer l1.Close()
+	l1Client, err := ethclient.Dial(l1.URL)
+	require.NoError(t, err)
+	defer l1Client.Close()
+
+	prevClient := helper.Client
+	helper.Client = heimdall.Client()
+	t.Cleanup(func() { helper.Client = prevClient })
+	cfg := helper.CustomAppConfig{Config: *serverconfig.DefaultConfig(), Custom: helper.GetDefaultHeimdallConfig()}
+	cfg.Config.API.Address = heimdall.URL
+	helper.SetTestConfig(cfg)
+
+	// fetching the checkpoint tx is the first step of the L1 submission
+	errSubmitting := errors.New("submitting")
+	cp := NewCheckpointProcessor(nil)
+	cp.Logger = log.NewNopLogger()
+	cp.cliCtx = client.Context{}.WithCodec(cdc)
+	cp.contractCaller, err = helper.NewContractCaller()
+	require.NoError(t, err)
+	cp.contractCaller.MainChainClient = l1Client
+	cp.contractCaller.MainChainTimeout = 5 * time.Second
+	cp.queryTxBytesFromBlock = func(client.Context, []byte, int64) ([]byte, error) { return nil, errSubmitting }
+
+	tests := []struct {
+		name     string
+		proposer string
+		want     error
+	}{
+		{"own checkpoint after a rotation", self, errSubmitting},
+		{"another validator's checkpoint", other, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			event, err := json.Marshal(sdk.StringEvent{Type: checkpointtypes.EventTypeCheckpoint, Attributes: []sdk.Attribute{
+				{Key: checkpointtypes.AttributeKeyProposer, Value: tc.proposer},
+				{Key: checkpointtypes.AttributeKeyStartBlock, Value: "64"},
+				{Key: checkpointtypes.AttributeKeyEndBlock, Value: "111"},
+			}})
+			require.NoError(t, err)
+			require.ErrorIs(t, cp.sendCheckpointToRootChain(string(event), 156), tc.want)
+		})
+	}
 }

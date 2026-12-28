@@ -44,7 +44,6 @@ func TestURLConstants_NotEmpty(t *testing.T) {
 		"BufferedCheckpointURL":   util.BufferedCheckpointURL,
 		"LatestCheckpointURL":     util.LatestCheckpointURL,
 		"CountCheckpointURL":      util.CountCheckpointURL,
-		"CurrentProposerURL":      util.CurrentProposerURL,
 		"LatestSpanURL":           util.LatestSpanURL,
 		"SpanByIdURL":             util.SpanByIdURL,
 		"NextSpanInfoURL":         util.NextSpanInfoURL,
@@ -73,7 +72,6 @@ func TestURLConstants_StartsWithSlash(t *testing.T) {
 		util.ProposersURL,
 		util.BufferedCheckpointURL,
 		util.LatestCheckpointURL,
-		util.CurrentProposerURL,
 		util.LatestSpanURL,
 		util.ValidatorURL,
 		util.CurrentValidatorSetURL,
@@ -152,7 +150,6 @@ func TestURLConstants_StakeURLs(t *testing.T) {
 	// Test stake-related URLs
 	stakeURLs := []string{
 		util.ProposersURL,
-		util.CurrentProposerURL,
 		util.ValidatorURL,
 		util.CurrentValidatorSetURL,
 		util.StakingTxStatusURL,
@@ -194,7 +191,6 @@ func TestURLConstants_UniquePaths(t *testing.T) {
 		util.BufferedCheckpointURL,
 		util.LatestCheckpointURL,
 		util.CountCheckpointURL,
-		util.CurrentProposerURL,
 		util.LatestSpanURL,
 		util.NextSpanInfoURL,
 		util.DividendAccountRootURL,

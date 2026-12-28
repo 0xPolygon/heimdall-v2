@@ -40,7 +40,6 @@ const (
 	BufferedCheckpointURL   = "/checkpoints/buffer"
 	LatestCheckpointURL     = "/checkpoints/latest"
 	CountCheckpointURL      = "/checkpoints/count"
-	CurrentProposerURL      = "/stake/proposers/current"
 	LatestSpanURL           = "/bor/spans/latest"
 	SpanByIdURL             = "/bor/spans/%v"
 	NextSpanInfoURL         = "/bor/spans/prepare"
@@ -184,40 +183,6 @@ func CalculateTaskDelay(cdc codec.Codec) (bool, time.Duration, error) {
 	mempoolFactor := GetUnconfirmedTxnCount() / mempoolTxnCountDivisor
 
 	return true, time.Duration(valPosition) * TaskDelayBetweenEachVal * time.Duration(mempoolFactor+1), nil
-}
-
-// IsCurrentProposer checks if we are the current proposer
-func IsCurrentProposer(cdc codec.Codec) (bool, error) {
-	logger := Logger()
-
-	var response staketypes.QueryCurrentProposerResponse
-
-	result, err := helper.FetchFromAPI(helper.GetHeimdallServerEndpoint(CurrentProposerURL))
-	if err != nil {
-		logger.Error("Error fetching current proposer", "error", err)
-		return false, err
-	}
-
-	if err = cdc.UnmarshalJSON(result, &response); err != nil {
-		logger.Error("Error unmarshalling current proposer response", "error", err)
-		return false, err
-	}
-
-	logger.Debug("Current proposer fetched", "validator", response.Validator.String())
-
-	ac := addressCodec.NewHexCodec()
-	signerBytes, err := ac.StringToBytes(response.Validator.Signer)
-	if err != nil {
-		logger.Error(errorAddressConversion, "error", err)
-		return false, err
-	}
-	if bytes.Equal(signerBytes, helper.GetAddress()) {
-		return true, nil
-	}
-
-	logger.Debug("We are not the current proposer")
-
-	return false, nil
 }
 
 // IsEventSender checks if the validatorID belongs to the event sender

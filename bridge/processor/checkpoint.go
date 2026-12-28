@@ -41,7 +41,6 @@ const (
 	errMsgCpCalculatingNextCheckpoint        = "CheckpointProcessor: error while calculate next expected checkpoint"
 	errMsgCpSendingCheckpointToHeimdall      = "CheckpointProcessor: error sending checkpoint to heimdall"
 	errMsgCpUnmarshallingEvent               = "CheckpointProcessor: error unmarshalling event from heimdall"
-	errMsgCpCheckingCurrentProposer          = "CheckpointProcessor: error checking isCurrentProposer in CheckpointConfirmation handler"
 	errMsgCpSendingCheckpointToRootChain     = "CheckpointProcessor: error sending checkpoint to rootChain"
 	errMsgCpUnmarshallingEventFromRootChain  = "CheckpointProcessor: Error while unmarshalling event from rootChain"
 	errMsgCpParsingEvent                     = "CheckpointProcessor: error while parsing event"
@@ -80,7 +79,7 @@ const (
 	infoMsgCpNotProposer                           = "CheckpointProcessor: I am not the proposer, skipping new header"
 	infoMsgCpReceivedCheckpointToRootChainRequest  = "CheckpointProcessor: received sendCheckpointToRootChain request"
 	infoMsgCpProcessingCheckpointConfirmationEvent = "CheckpointProcessor: processing checkpoint confirmation event"
-	infoMsgCpNotCurrentProposerOrAlreadySent       = "CheckpointProcessor: I am not the current proposer or checkpoint already sent. Ignoring event"
+	infoMsgCpNotCheckpointProposerOrAlreadySent    = "CheckpointProcessor: I am not the checkpoint's proposer or checkpoint already sent. Ignoring event"
 	infoMsgCpCheckpointAlreadyInBuffer             = "CheckpointProcessor: checkpoint already exits in buffer"
 	infoMsgCpWaitingForBlocks                      = "CheckpointProcessor: waiting for blocks or invalid start end formation"
 	infoMsgCpRootHashCalculated                    = "CheckpointProcessor: root hash calculated"
@@ -275,7 +274,7 @@ func (cp *CheckpointProcessor) sendCheckpointToHeimdall(headerBlockStr string) (
 }
 
 // sendCheckpointToRootChain - handles checkpoint confirmation event from heimdall.
-// 1. check if I am the current proposer.
+// 1. check if I proposed the checkpoint.
 // 2. check if this checkpoint has to be submitted to rootChain
 // 3. if so, create and broadcast the checkpoint transaction to rootChain
 func (cp *CheckpointProcessor) sendCheckpointToRootChain(eventBytes string, blockHeight int64) error {
@@ -289,19 +288,20 @@ func (cp *CheckpointProcessor) sendCheckpointToRootChain(eventBytes string, bloc
 
 	cp.Logger.Info(infoMsgCpProcessingCheckpointConfirmationEvent, "eventType", event.Type)
 
-	isCurrentProposer, err := util.IsCurrentProposer(cp.cliCtx.Codec)
-	if err != nil {
-		cp.Logger.Error(errMsgCpCheckingCurrentProposer, "error", err)
-		return err
-	}
-
 	var (
 		startBlock uint64
 		endBlock   uint64
 		txHash     string
+		isProposer bool
 	)
 
 	for _, attr := range event.Attributes {
+		// Not the current proposer: a no-ack can rotate it before the bridges process this event,
+		// and then nobody might submit.
+		if attr.Key == checkpointtypes.AttributeKeyProposer {
+			isProposer = bytes.Equal(common.FromHex(attr.Value), helper.GetAddress())
+		}
+
 		if attr.Key == checkpointtypes.AttributeKeyStartBlock {
 			startBlock, _ = strconv.ParseUint(attr.Value, 10, 64)
 		}
@@ -325,7 +325,7 @@ func (cp *CheckpointProcessor) sendCheckpointToRootChain(eventBytes string, bloc
 		return err
 	}
 
-	if shouldSend && isCurrentProposer {
+	if shouldSend && isProposer {
 		txHash := common.FromHex(txHash)
 		if err := cp.createAndSendCheckpointToRootChain(checkpointContext, startBlock, endBlock, blockHeight, txHash); err != nil {
 			cp.Logger.Error(errMsgCpSendingCheckpointToRootChain, "error", err)
@@ -333,7 +333,7 @@ func (cp *CheckpointProcessor) sendCheckpointToRootChain(eventBytes string, bloc
 		}
 	}
 
-	cp.Logger.Info(infoMsgCpNotCurrentProposerOrAlreadySent, "eventType", event.Type)
+	cp.Logger.Info(infoMsgCpNotCheckpointProposerOrAlreadySent, "eventType", event.Type)
 
 	return nil
 }
