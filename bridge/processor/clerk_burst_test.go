@@ -539,6 +539,15 @@ func orderDelay(id uint64, base time.Duration) time.Duration {
 	return wholeSeconds(base + spread(id, base/5))
 }
 
+// shortSeedTimeout runs a test that waits out the seed deadline on a 1 s one
+// instead of the production 5 s. Callers must not run in parallel.
+func shortSeedTimeout(t *testing.T) {
+	t.Helper()
+	orig := seedTimeout
+	t.Cleanup(func() { seedTimeout = orig })
+	seedTimeout = time.Second
+}
+
 func requireRetryLater(t *testing.T, err error, msg string, delay time.Duration) {
 	t.Helper()
 
@@ -1627,6 +1636,7 @@ func TestClerkTaskUnderStateSyncBurst(t *testing.T) {
 	})
 
 	t.Run("a slow heimdall can't make the seed scan outlast seedTimeout", func(t *testing.T) {
+		shortSeedTimeout(t)
 		n, rest, comet := newBurstNode(t)
 		n.recordCount = 52000
 		cp, _ := newBurstClerkProcessor(t, n, rest, comet)
@@ -1677,6 +1687,7 @@ func TestClerkTaskUnderStateSyncBurst(t *testing.T) {
 	})
 
 	t.Run("the seed deadline cuts a record lookup short", func(t *testing.T) {
+		shortSeedTimeout(t)
 		n, rest, comet := newBurstNode(t)
 		n.recordCount = 49992
 		cp, _ := newBurstClerkProcessor(t, n, rest, comet)

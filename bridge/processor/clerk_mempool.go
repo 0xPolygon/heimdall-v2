@@ -139,11 +139,6 @@ const (
 	// stops asking then.
 	clerkSeedRetryWindow = 10 * time.Minute
 
-	// seedTimeout bounds the seed computation, so a slow heimdall can hold
-	// at most one worker for about this long. A cold chain params read (one
-	// per process) is bounded only by the HTTP client's timeout.
-	seedTimeout = 5 * time.Second
-
 	// latestOnL1TTL is how long a read of the L1 state sync counter is shared
 	// across released tasks; each read is an L1 call on the heimdall side.
 	latestOnL1TTL = 30 * time.Second
@@ -180,6 +175,11 @@ const (
 	msgReleasedOwned    = "another task retries this released state sync"
 	msgRecordUnreadable = "heimdall's record lookup failed, asking again"
 )
+
+// seedTimeout bounds the seed computation, so a slow heimdall can hold at most
+// one worker for about this long. A cold chain params read (one per process)
+// is bounded only by the HTTP client's timeout. A var so tests can shorten it.
+var seedTimeout = 5 * time.Second
 
 // deferOutOfOrder returns the lowest ID still pending here, and a retry-later
 // error, which machinery does not count against RetryCount, while id is
