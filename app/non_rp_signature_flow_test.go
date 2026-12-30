@@ -19,6 +19,7 @@ import (
 	"github.com/0xPolygon/heimdall-v2/helper"
 	helpermocks "github.com/0xPolygon/heimdall-v2/helper/mocks"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
+	checkpointTypes "github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
 	stakeTypes "github.com/0xPolygon/heimdall-v2/x/stake/types"
 )
 
@@ -80,6 +81,10 @@ func newNonRpSigScenario(t *testing.T, karwar int64) *nonRpSigScenario {
 	setHeight(helper.GetIthacaHeight, helper.SetIthacaHeight, 1)
 	setHeight(helper.GetKyotoHeight, helper.SetKyotoHeight, 1)
 	setHeight(helper.GetKarwarHeight, helper.SetKarwarHeight, karwar)
+
+	// Every scenario checks the same checkpoint range: a Bor answer cached by an
+	// earlier one would stand in for this scenario's contract caller.
+	checkpointTypes.ResetValidationCaches()
 
 	logs := new(bytes.Buffer)
 	priv, app, ctx, keys := SetupAppWithABCICtxAndValidators(t, 4, log.NewLogger(logs, log.ColorOption(false)))
