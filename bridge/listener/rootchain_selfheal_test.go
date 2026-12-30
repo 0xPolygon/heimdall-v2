@@ -1405,3 +1405,26 @@ func TestDispatchRecoveredLog_IgnoresUnhandledLogs(t *testing.T) {
 		"a recovered log that can't be queued must report it")
 	queue.AssertExpectations(t)
 }
+
+func TestFetchValidatorNonces_L1NonceErrorReturnsFalse(t *testing.T) {
+	// Not parallel: mutates global helper config.
+	const validatorID = uint64(42)
+
+	var subgraphCalls int
+	test := setupOrchestrationTest(t, func(w http.ResponseWriter, _ *http.Request) {
+		subgraphCalls++
+		writeJSON(w, `{"data":null,"errors":[{"message":"transient subgraph fault"}]}`)
+	})
+	defer test.close()
+
+	test.heimdall.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(marshalValidatorResponse(t, test.listener, validatorID, 5))
+	})
+
+	heimdallNonce, l1MaxNonce, ok := test.listener.fetchValidatorNonces(testContext(t), validatorID)
+	require.False(t, ok)
+	require.Zero(t, heimdallNonce)
+	require.Zero(t, l1MaxNonce)
+	require.Equal(t, 3, subgraphCalls, "the L1 max-nonce lookup must be retried 3 times")
+}

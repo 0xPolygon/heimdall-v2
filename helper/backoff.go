@@ -10,11 +10,11 @@ func ExponentialBackoff(action func() error, maxValue uint, wait time.Duration) 
 
 	for i := uint(0); i < maxValue; i++ {
 		if err = action(); err == nil {
-			break
+			return nil
 		}
 
-		// To prevent the wait time beyond 10 minutes
-		if wait.Minutes() > float64(10) {
+		// No retry follows the last attempt, and waits are capped at 10 minutes.
+		if i+1 == maxValue || wait > 10*time.Minute {
 			break
 		}
 
