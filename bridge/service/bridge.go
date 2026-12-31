@@ -213,18 +213,22 @@ func resolveChainID(ctx context.Context, clientCtx client.Context) (string, erro
 	return nodeStatus.NodeInfo.Network, nil
 }
 
-// waitUntilSynced checks if the node is synced and waits until it is up to date.
+// waitUntilSynced returns once the node is synced, checking immediately and then every d.
 func waitUntilSynced(ctx context.Context, clientCtx client.Context, d time.Duration) error {
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !util.IsCatchingUp(ctx, clientCtx) {
+			logger().Info("Bridge: node up to date, starting bridge services")
+			return nil
+		}
+		logger().Info("Bridge: waiting for heimdall to be synced")
+
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(d):
-			if !util.IsCatchingUp(ctx, clientCtx) {
-				logger().Info("Bridge: node up to date, starting bridge services")
-				return nil
-			}
-			logger().Info("Bridge: waiting for heimdall to be synced")
 		}
 	}
 }
