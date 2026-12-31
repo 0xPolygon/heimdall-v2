@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ethereum/go-ethereum/core/types"
-
 	"github.com/0xPolygon/heimdall-v2/bridge/util"
 	"github.com/0xPolygon/heimdall-v2/helper"
 	"github.com/0xPolygon/heimdall-v2/metrics"
@@ -35,7 +33,7 @@ func (rl *RootChainListener) resolveRecoverableStateSyncRange(ctx context.Contex
 		// A probe failure (a bad row, a transient subgraph/RPC blip) isn't
 		// evidence the gap is unrecoverable — it's one lookup that didn't
 		// resolve. Fall back to attempting every ID individually, exactly
-		// like before this optimization existed: recoverStateSyncId already
+		// like before this optimization existed: queueMissingStateSyncs already
 		// tolerates and logs a per-ID failure without aborting the rest of
 		// the gap, so a single permanently bad row can't block recovery of
 		// unrelated missing state syncs.
@@ -52,10 +50,35 @@ func (rl *RootChainListener) resolveRecoverableStateSyncRange(ctx context.Contex
 	return gapStart, recoverableEnd, true
 }
 
-// recoverStateSyncId attempts to recover a single missing stateId. Returns
-// false only when the context was canceled mid-recovery, signaling the
-// caller to stop the whole cycle instead of moving to the next ID.
-func (rl *RootChainListener) recoverStateSyncId(ctx context.Context, stateId int64, sleepTimer *time.Timer) bool {
+// queueMissingStateSyncs queues one task per stateId in [start, end] that
+// heimdall hasn't stored, in ID order, without waiting for the records: the
+// clerk processor orders its tasks, retries them and checks that heimdall
+// stored them. IDs that couldn't be queued get one more try after the rest,
+// so a short outage doesn't leave them to the next cycle.
+func (rl *RootChainListener) queueMissingStateSyncs(ctx context.Context, start, end int64) {
+	var failed []int64
+	for stateId := start; stateId <= end; stateId++ {
+		if ctx.Err() != nil {
+			return
+		}
+		if !rl.queueMissingStateSync(ctx, stateId) {
+			failed = append(failed, stateId)
+		}
+	}
+
+	for _, stateId := range failed {
+		if ctx.Err() != nil {
+			return
+		}
+		if !rl.queueMissingStateSync(ctx, stateId) {
+			rl.Logger.Error("Self-healing: giving up on stateId until the next cycle", "stateId", stateId)
+		}
+	}
+}
+
+// queueMissingStateSync queues the task for stateId unless heimdall already
+// stored it, and reports false when the event couldn't be resolved or queued.
+func (rl *RootChainListener) queueMissingStateSync(ctx context.Context, stateId int64) bool {
 	if _, err := util.GetClerkEventRecord(stateId, rl.cliCtx.Codec); err == nil {
 		rl.Logger.Info("Self-healing: state ID already synced on Heimdall; skipping", "stateId", stateId)
 		return true
@@ -63,77 +86,28 @@ func (rl *RootChainListener) recoverStateSyncId(ctx context.Context, stateId int
 
 	rl.Logger.Info("Self-healing: missing state detected; processing StateSynced event", "stateId", stateId)
 
-	// getStateSynced retries its subgraph lookup and L1 receipt fetch
-	// internally, each on its own backoff; no outer retry here, so a
-	// deterministic content mismatch fails once instead of retrying a
-	// result that can't change.
+	// getStateSynced retries its lookups internally, each on its own backoff;
+	// no outer retry here, so a deterministic content mismatch isn't retried
+	// back to back.
 	stateSynced, err := rl.getStateSynced(ctx, stateId)
 	if err != nil {
 		rl.Logger.Error("Self-healing: failed to retrieve StateSynced event for missing state", "stateId", stateId, "error", err)
-		return true
-	}
-
-	metrics.SelfHealStateSyncsProcessed.Inc()
-
-	const maxRetriesPerState = 3
-	for attempt := 0; attempt < maxRetriesPerState; attempt++ {
-		synced, keepGoing := rl.attemptStateSyncRecovery(ctx, stateId, stateSynced, attempt, sleepTimer)
-		if !keepGoing {
-			return false
-		}
-		if synced {
-			return true
-		}
-	}
-
-	rl.Logger.Error("Self-healing: giving up on stateId after max retries; moving to next", "stateId", stateId, "maxRetries", maxRetriesPerState)
-	return true
-}
-
-// attemptStateSyncRecovery runs one recovery attempt for stateId: process the
-// event, then poll Heimdall until the record is confirmed or the poll budget
-// is exhausted. synced reports whether this attempt succeeded; keepGoing is
-// false only when the context was canceled, telling the caller to abort
-// immediately rather than retry.
-func (rl *RootChainListener) attemptStateSyncRecovery(ctx context.Context, stateId int64, stateSynced *types.Log, attempt int, sleepTimer *time.Timer) (synced, keepGoing bool) {
-	ignore, err := rl.processEvent(ctx, stateSynced)
-	if err != nil {
-		rl.Logger.Error("Self-healing: failed to process StateSynced event and update Heimdall", "stateId", stateId, "attempt", attempt+1, "error", err)
-		return false, true
-	}
-	if ignore {
-		return true, true
-	}
-
-	if !waitOnTimer(ctx, sleepTimer, time.Second) {
-		return false, false
-	}
-
-	for statusCheck := 0; statusCheck < 15; statusCheck++ {
-		if _, err = util.GetClerkEventRecord(stateId, rl.cliCtx.Codec); err == nil {
-			rl.Logger.Info("Self-healing: stateId found on Heimdall after processing", "stateId", stateId)
-			return true, true
-		}
-		rl.Logger.Info("Self-healing: stateId not yet found on Heimdall; retrying", "stateId", stateId)
-		if !waitOnTimer(ctx, sleepTimer, time.Second) {
-			return false, false
-		}
-	}
-
-	rl.Logger.Warn("Self-healing: stateId not confirmed after polling; will retry", "stateId", stateId, "attempt", attempt+1)
-	return false, true
-}
-
-// waitOnTimer resets sleepTimer to d and waits for it, returning false if ctx
-// is canceled first.
-func waitOnTimer(ctx context.Context, sleepTimer *time.Timer, d time.Duration) bool {
-	sleepTimer.Reset(d)
-	select {
-	case <-sleepTimer.C:
-		return true
-	case <-ctx.Done():
 		return false
 	}
+
+	var ignored bool
+	if err = helper.ExponentialBackoff(func() error {
+		ignored, err = rl.processEvent(ctx, stateSynced)
+		return err
+	}, 3, time.Second); err != nil {
+		rl.Logger.Error("Self-healing: failed to process StateSynced event", "stateId", stateId, "error", err)
+		return false
+	}
+
+	if !ignored {
+		metrics.SelfHealStateSyncsProcessed.Inc()
+	}
+	return true
 }
 
 // findRecoverableStateSyncBoundary returns the highest stateId in [lo, hi]

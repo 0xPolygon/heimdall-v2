@@ -22,6 +22,11 @@ import (
 // cap at validatorSetSize * maxStakeNoncesPerCycle on that single node.
 const maxStakeNoncesPerCycle = 10
 
+// selfHealTaskRetryCount lets a recovered event's task keep failing for about
+// 90 seconds before machinery drops it, against 19 for a live one: nothing
+// queues the event again until the next self-heal cycle.
+const selfHealTaskRetryCount = 8
+
 type subGraphClient struct {
 	graphUrl   string
 	httpClient *http.Client
@@ -393,18 +398,7 @@ func (rl *RootChainListener) processStateSynced(ctx context.Context) {
 		return
 	}
 
-	sleepTimer := time.NewTimer(0)
-	if !sleepTimer.Stop() {
-		<-sleepTimer.C
-	}
-
-	defer sleepTimer.Stop()
-
-	for i := gapStart; i <= recoverableEnd; i++ {
-		if !rl.recoverStateSyncId(ctx, i, sleepTimer) {
-			return
-		}
-	}
+	rl.queueMissingStateSyncs(ctx, gapStart, recoverableEnd)
 }
 
 func (rl *RootChainListener) processEvent(ctx context.Context, vLog *types.Log) (bool, error) {
@@ -423,7 +417,7 @@ func (rl *RootChainListener) processEvent(ctx context.Context, vLog *types.Log) 
 }
 
 // dispatchRecoveredLog queues a self-healed log the same way the live poller
-// would, ignoring logs for events the listener doesn't handle.
+// would but with more retries, ignoring logs for events the listener doesn't handle.
 func (rl *RootChainListener) dispatchRecoveredLog(vLog *types.Log) error {
 	if len(vLog.Topics) == 0 {
 		return nil
@@ -442,6 +436,6 @@ func (rl *RootChainListener) dispatchRecoveredLog(vLog *types.Log) error {
 		return err
 	}
 
-	_, err = rl.handleLog(*vLog, selectedEvent, slot)
+	_, err = rl.queueLog(*vLog, selectedEvent, slot, selfHealTaskRetryCount)
 	return err
 }

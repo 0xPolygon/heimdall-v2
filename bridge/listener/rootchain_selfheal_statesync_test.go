@@ -1,7 +1,9 @@
 package listener
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -10,18 +12,23 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/RichardKnop/machinery/v1/tasks"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xPolygon/heimdall-v2/bridge/util"
 	"github.com/0xPolygon/heimdall-v2/helper"
+	"github.com/0xPolygon/heimdall-v2/metrics"
 )
 
 // TestFindRecoverableStateSyncBoundary exercises the binary search directly
@@ -88,6 +95,129 @@ func TestResolveRecoverableStateSyncRange_FallsBackOnProbeFailure(t *testing.T) 
 	require.True(t, ok, "a probe failure must fall back to the full gap, not skip the cycle")
 	require.Equal(t, int64(1000), start)
 	require.Equal(t, int64(1002), end)
+}
+
+// TestQueueMissingStateSyncs covers what one cycle queues: a task per missing
+// ID and nothing else, however long heimdall takes to store the records.
+func TestQueueMissingStateSyncs(t *testing.T) {
+	old := func(int64) bool { return true }
+	taskFor := func(id int64) any {
+		return mock.MatchedBy(func(s *tasks.Signature) bool {
+			var vLog types.Log
+			return json.Unmarshal([]byte(s.Args[1].Value.(string)), &vLog) == nil && vLog.Topics[1].Big().Int64() == id
+		})
+	}
+	setup := func(t *testing.T, ids []int64, isOld func(int64) bool) (*RootChainListener, *mockQueueConnector, *subgraphCallLog) {
+		t.Helper()
+		rl, hits := newStateSyncBoundaryTestListener(t, ids, isOld, nil)
+		rl.stateSenderAbi = &rl.contractCaller.StateSenderABI
+		rl.validatorSlotSource = func() (validatorSlot, error) {
+			return validatorSlot{isValidator: true, delay: 50 * time.Second}, nil
+		}
+		queue := new(mockQueueConnector)
+		rl.taskQueue = queue
+		return rl, queue, hits
+	}
+
+	t.Run("queues each missing id once, in order", func(t *testing.T) {
+		rl, queue, _ := setup(t, []int64{1, 2, 3}, old)
+		mock.InOrder(
+			queue.On("SendTask", taskFor(1)).Return(nil, nil).Once(),
+			queue.On("SendTask", taskFor(2)).Return(nil, nil).Once(),
+			queue.On("SendTask", taskFor(3)).Return(nil, nil).Once(),
+		)
+		before := testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed)
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 3)
+
+		queue.AssertExpectations(t)
+		require.Equal(t, before+3, testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed))
+		sent := queue.Calls[0].Arguments.Get(0).(*tasks.Signature)
+		require.Equal(t, selfHealTaskRetryCount, sent.RetryCount)
+	})
+
+	t.Run("retries an id the queue refuses", func(t *testing.T) {
+		rl, queue, _ := setup(t, []int64{1}, old)
+		queue.On("SendTask", taskFor(1)).Return(nil, errors.New("broker down")).Once()
+		queue.On("SendTask", taskFor(1)).Return(nil, nil).Once()
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 1)
+
+		queue.AssertExpectations(t)
+	})
+
+	t.Run("tries a failed id again after the rest, once", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1, 2, 3}, old)
+		// The first answer for id 1 and every answer for id 3 point at id 2's event.
+		var firstDone atomic.Bool
+		graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			id, _ := strconv.ParseInt(string(stateSyncSubgraphIDRe.FindSubmatch(body)[1]), 10, 64)
+			hits.record(id)
+			if id == 3 || (id == 1 && firstDone.CompareAndSwap(false, true)) {
+				id = 2
+			}
+			writeJSON(w, fmt.Sprintf(`{"data":{"stateSynceds":[{"logIndex":"0","transactionHash":"%s"}]}}`, common.BigToHash(big.NewInt(id)).Hex()))
+		}))
+		defer graph.Close()
+		rl.subGraphClient.graphUrl = graph.URL
+		mock.InOrder(
+			queue.On("SendTask", taskFor(2)).Return(nil, nil).Once(),
+			queue.On("SendTask", taskFor(1)).Return(nil, nil).Once(),
+		)
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 3)
+
+		queue.AssertExpectations(t)
+		require.Equal(t, []int64{1, 2, 3, 1, 3}, hits.snapshot())
+	})
+
+	t.Run("doesn't start the second pass once canceled", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1}, old)
+		ctx, cancel := context.WithCancel(t.Context())
+		before := testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed)
+		refused := errors.New("broker down")
+		queue.On("SendTask", taskFor(1)).Return(nil, refused).Twice()
+		queue.On("SendTask", taskFor(1)).Run(func(mock.Arguments) { cancel() }).Return(nil, refused).Once()
+
+		rl.queueMissingStateSyncs(ctx, 1, 1)
+
+		queue.AssertExpectations(t)
+		require.Equal(t, []int64{1}, hits.snapshot())
+		require.Equal(t, before, testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed))
+	})
+
+	t.Run("skips an id heimdall already stored", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1}, old)
+		// Repoints the shared config at a heimdall that has the record.
+		newCheckpointAckTestListener(t, checkpointAckTestRoutes{"/clerk/event-records/1": `{"record":{"id":"1"}}`})
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 1)
+
+		queue.AssertNotCalled(t, "SendTask", mock.Anything)
+		require.Empty(t, hits.snapshot())
+	})
+
+	t.Run("doesn't queue or count an id too recent to heal", func(t *testing.T) {
+		rl, queue, _ := setup(t, []int64{1}, func(int64) bool { return false })
+		before := testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed)
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 1)
+
+		queue.AssertNotCalled(t, "SendTask", mock.Anything)
+		require.Equal(t, before, testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed))
+	})
+
+	t.Run("stops when the context is canceled", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1, 2, 3}, old)
+		ctx, cancel := context.WithCancel(t.Context())
+		queue.On("SendTask", taskFor(1)).Run(func(mock.Arguments) { cancel() }).Return(nil, nil).Once()
+
+		rl.queueMissingStateSyncs(ctx, 1, 3)
+
+		queue.AssertExpectations(t)
+		require.Equal(t, []int64{1}, hits.snapshot())
+	})
 }
 
 const stateSyncBoundaryStateSenderAddr = "0xB59f30f2A5C39A0B7C8b1e4b6C9E6a52B4a8A0FE"

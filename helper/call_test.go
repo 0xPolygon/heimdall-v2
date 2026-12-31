@@ -3,6 +3,7 @@ package helper
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"math/big"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	ethTypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xPolygon/heimdall-v2/contracts/erc20"
@@ -326,4 +328,27 @@ func TestMainChainViewCallHonorsTimeout(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("GetLastChildBlock did not return after MainChainTimeout")
 	}
+}
+
+// TestGetMainChainBlockTime checks the timestamp is read from the header, not
+// from a block fetched with all its transactions.
+func TestGetMainChainBlockTime(t *testing.T) {
+	t.Parallel()
+
+	header, err := json.Marshal(&ethTypes.Header{Difficulty: new(big.Int), Number: big.NewInt(100), Time: 1700000000})
+	require.NoError(t, err)
+	var fullTxs string
+	stub := &rpcStub{
+		results:   map[string]string{"eth_getBlockByNumber": string(header)},
+		onRequest: func(_ string, params []json.RawMessage) { fullTxs = string(params[1]) },
+	}
+	caller := &ContractCaller{MainChainTimeout: 5 * time.Second, MainChainClient: ethclient.NewClient(stub.client(t))}
+
+	got, err := caller.GetMainChainBlockTime(t.Context(), 100)
+	require.NoError(t, err)
+	require.Equal(t, time.Unix(1700000000, 0), got)
+	require.Equal(t, "false", fullTxs)
+
+	_, err = (&ContractCaller{MainChainTimeout: 5 * time.Second, MainChainClient: ethclient.NewClient((&rpcStub{}).client(t))}).GetMainChainBlockTime(t.Context(), 101)
+	require.ErrorIs(t, err, ethereum.NotFound)
 }

@@ -242,8 +242,11 @@ func (rl *RootChainListener) getStateSynced(ctx context.Context, stateId int64) 
 		return nil, err
 	}
 
-	rootChainContext, err := rl.getRootChainContext()
-	if err != nil {
+	var rootChainContext *RootChainListenerContext
+	if err = helper.ExponentialBackoff(func() error {
+		rootChainContext, err = rl.getRootChainContext()
+		return err
+	}, 3, time.Second); err != nil {
 		return nil, fmt.Errorf("self-healing: unable to fetch chain manager params: %w", err)
 	}
 	expectedAddr := common.HexToAddress(rootChainContext.ChainmanagerParams.ChainParams.StateSenderAddress)
