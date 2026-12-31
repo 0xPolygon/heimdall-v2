@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cosmossdk.io/log"
@@ -274,5 +275,51 @@ func requireProbe(t *testing.T, probed <-chan int) {
 	case <-probed:
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for probe")
+	}
+}
+
+// The primary answers probes but hangs on calls, so the prober moves traffic
+// back to it after every promotion cooldown.
+func TestProber_HungPrimaryFlapsAcrossPromotionCooldown(t *testing.T) {
+	for _, cooldown := range []time.Duration{DefaultPromotionCooldown, 5 * time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			reverts := 0
+			h := New(2, nopProbe, Metrics{ActiveIndex: func(i int) {
+				if i == 0 {
+					reverts++
+				}
+			}}, log.NewNopLogger())
+			h.SetTuning(DefaultCheckInterval, DefaultConsecutiveThreshold, cooldown, DefaultProbeTimeout)
+			h.Start()
+			defer h.Stop()
+			time.Sleep(time.Minute) // validate the fallback
+
+			hung := true
+			lostOf := func(votes int) (lost int) {
+				for range votes {
+					ctx, cancel := context.WithTimeout(WithOwnDeadline(t.Context()), 400*time.Millisecond)
+					_, err := Call(h, ctx, time.Second, func(ctx context.Context, i int) (int, error) {
+						if i == 0 && hung {
+							<-ctx.Done()
+						}
+						return i, ctx.Err()
+					}, always)
+					cancel()
+					if err != nil {
+						lost++
+					}
+					time.Sleep(1500 * time.Millisecond)
+				}
+				return lost
+			}
+
+			require.Equal(t, 1, lostOf(400)) // only the call that finds the hang
+			require.GreaterOrEqual(t, reverts, 5)
+
+			hung = false
+			require.Zero(t, lostOf(400))
+			require.Equal(t, 0, h.Active())
+			require.False(t, h.suspect(0))
+		})
 	}
 }

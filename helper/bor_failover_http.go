@@ -108,7 +108,10 @@ func (t *borHTTPFailoverTransport) RoundTrip(req *http.Request) (*http.Response,
 	}
 
 	active := t.health.Active()
-	resp, err := t.attempt(req, body, active)
+	budget := t.health.NewBudget(req.Context(), active, t.attemptTimeout)
+	defer budget.Finish(req.Context())
+
+	resp, err := t.attempt(req, body, budget, active, false)
 	if succeeded(resp, err) {
 		t.health.MarkSuccess(active)
 		return resp, err
@@ -118,13 +121,14 @@ func (t *borHTTPFailoverTransport) RoundTrip(req *http.Request) (*http.Response,
 	}
 	t.markFailed(active, resp, err)
 
-	return t.cascade(req, body, active, resp, err)
+	return t.cascade(req, body, budget, active, resp, err)
 }
 
-func (t *borHTTPFailoverTransport) cascade(req *http.Request, body []byte, active int, resp *http.Response, err error) (*http.Response, error) {
-	for _, i := range t.health.Candidates(active) {
+func (t *borHTTPFailoverTransport) cascade(req *http.Request, body []byte, budget failover.Budget, active int, resp *http.Response, err error) (*http.Response, error) {
+	candidates := t.health.Candidates(active)
+	for n, i := range candidates {
 		drainAndClose(resp)
-		resp, err = t.attempt(req, body, i)
+		resp, err = t.attempt(req, body, budget, i, n == len(candidates)-1)
 		if succeeded(resp, err) {
 			if t.health.Promote(active, i) {
 				return resp, err
@@ -158,9 +162,10 @@ func (t *borHTTPFailoverTransport) markFailed(i int, resp *http.Response, err er
 
 // attempt sends the request to endpoint i with its own attempt timeout. On
 // success the timeout context is tied to the response body's Close so it stays
-// alive while the caller reads the body.
-func (t *borHTTPFailoverTransport) attempt(req *http.Request, body []byte, i int) (*http.Response, error) {
-	ctx, cancel := failover.WithAttemptTimeout(req.Context(), t.attemptTimeout)
+// alive while the caller reads the body. Under a short caller deadline it reads
+// the body itself, so that a body that hangs counts against the endpoint too.
+func (t *borHTTPFailoverTransport) attempt(req *http.Request, body []byte, budget failover.Budget, i int, last bool) (*http.Response, error) {
+	ctx, cancel := failover.WithAttemptTimeout(req.Context(), budget.AttemptTimeout(req.Context(), last))
 	resp, err := t.send(req.WithContext(ctx), body, i)
 	if err != nil {
 		// http.DefaultTransport returns a nil response on error, but base is a
@@ -171,6 +176,9 @@ func (t *borHTTPFailoverTransport) attempt(req *http.Request, body []byte, i int
 		return nil, err
 	}
 	resp.Body = &cancelOnClose{body: resp.Body, cancel: cancel}
+	if budget.Short() {
+		return bufferBody(resp)
+	}
 	return resp, nil
 }
 
@@ -195,20 +203,6 @@ func setEndpointAuthorization(req *http.Request, user *url.Userinfo) {
 	}
 	password, _ := user.Password()
 	req.SetBasicAuth(user.Username(), password)
-}
-
-// cancelOnClose cancels the per-attempt context when the response body is
-// closed, mirroring how http.Client ties a request's timeout to its body.
-type cancelOnClose struct {
-	body   io.ReadCloser
-	cancel context.CancelFunc
-}
-
-func (c *cancelOnClose) Read(p []byte) (int, error) { return c.body.Read(p) }
-
-func (c *cancelOnClose) Close() error {
-	c.cancel()
-	return c.body.Close()
 }
 
 func drainAndClose(resp *http.Response) {

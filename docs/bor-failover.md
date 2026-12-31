@@ -145,6 +145,34 @@ Candidate selection:
   client used by side handlers share it); when gRPC is disabled it is the HTTP
   count alone.
 
+### Callers with a short deadline
+
+The milestone step of a vote gives its Bor calls 800ms together, or 400ms when
+side txs wait, which is less than the default `bor_rpc_timeout`. A hung endpoint
+then uses up the caller's deadline before the per-attempt timeout can start a
+cascade. The milestone step therefore marks its deadline with
+`failover.WithOwnDeadline`. For marked calls that start with at most
+`bor_rpc_timeout` left:
+
+- An endpoint that uses up a caller's whole deadline becomes **suspect**. That
+  call fails; its caller had no time left to try a fallback.
+- While the active endpoint is suspect and a healthy fallback exists, every
+  attempt gets half of the caller's remaining time and the last candidate gets
+  all of it. A timeout then marks the endpoint unhealthy and cascades as usual.
+- If the caller's deadline still passes, the endpoint is no longer suspect and
+  gets whole deadlines again, since it may be slow with no faster fallback.
+- Otherwise an endpoint stops being suspect after
+  `2 × (DefaultPromotionCooldown + DefaultCheckInterval)`, counted from its last
+  recovery. An endpoint that answers probes but hangs on calls is therefore still
+  suspect when the prober moves traffic back to it.
+
+An endpoint that is slow but meets its callers' deadlines never becomes suspect
+and keeps all of its traffic. Unmarked short deadlines, such as the ones API
+clients set for their queries, have no effect on endpoint choice. Calls cancelled
+by the caller, and calls that start with less than `minShortBudget` (100ms) left,
+do not make an endpoint suspect. So a primary that answers the first call of a vote but leaves less than 100ms for
+the second is not failed over, although the vote loses its milestone.
+
 `SendTransaction` (the bridge broadcaster) also rides the HTTP failover client; a
 cascade re-broadcasts the same signed transaction, which is idempotent (same tx
 hash), so failover on writes is safe.
@@ -185,8 +213,9 @@ Sources vary: `bor_rpc_timeout` is operator config (clamped to `MaxBorRPCTimeout
 at load); `MaxBorRPCTimeout` and `maxBudgetedEndpoints` are constants in
 [`helper/bor_failover_http.go`](../helper/bor_failover_http.go); the remaining
 prober defaults are hardcoded in
-[`x/bor/failover/health.go`](../x/bor/failover/health.go) and are not
-operator-tunable (`SetTuning` exists for tests only).
+[`x/bor/failover/health.go`](../x/bor/failover/health.go) and
+[`budget.go`](../x/bor/failover/budget.go) and are not operator-tunable
+(`SetTuning` exists for tests only).
 
 | Constant | Default | Meaning |
 | --- | --- | --- |
@@ -197,6 +226,7 @@ operator-tunable (`SetTuning` exists for tests only).
 | `DefaultConsecutiveThreshold` | `3` | Consecutive good probes for a fallback to become healthy |
 | `DefaultPromotionCooldown` | `60s` | Continuous-health duration before revert-to-higher-priority |
 | `DefaultProbeTimeout` | `3s` | Per-probe timeout (separate from `bor_rpc_timeout`) |
+| `minShortBudget` | `100ms` | Least caller time for which a missed deadline makes an endpoint suspect |
 | `primaryAnchorFailureThreshold` | `2` | Consecutive primary probe failures before a fallback may provisionally anchor identity |
 
 Each prober cycle runs `probeAll → maybePromote → maybeProactiveSwitch`.
@@ -206,6 +236,7 @@ Each prober cycle runs `probeAll → maybePromote → maybeProactiveSwitch`.
 | Event | Latency |
 | --- | --- |
 | Reactive fail-over off a failing active | within one call (budget ≥ 2 endpoints) |
+| Reactive fail-over off a hung active, caller deadline ≤ `bor_rpc_timeout` | on the next call, after half of its deadline |
 | Proactive switch off a dead active | ≤ ~1 cycle once a healthy alternative exists; otherwise after fallback validation (~30s) |
 | A recovered fallback becomes a usable candidate | ~3 good probes ≈ ~30s |
 | Switchback to a recovered primary (ordinary) | healthy (~30s) + cooldown (60s) ≈ 60–90s |

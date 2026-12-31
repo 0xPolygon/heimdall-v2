@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cosmossdk.io/log"
@@ -78,4 +80,61 @@ func TestBorHTTPFailover_SkipsCandidateDemotedBeforePromotion(t *testing.T) {
 	require.Nil(t, resp)
 	require.Equal(t, 0, tr.health.Active())
 	require.Empty(t, tr.health.Candidates(0))
+}
+
+func TestBorHTTPFailover_ShortDeadlineFailsOverOffHungPrimary(t *testing.T) {
+	for _, hungBody := range []bool{false, true} {
+		for _, budget := range []time.Duration{800 * time.Millisecond, 400 * time.Millisecond} {
+			synctest.Test(t, func(t *testing.T) {
+				tr := newTestTransport(
+					mustEndpointURL(t, "https://primary.example"),
+					mustEndpointURL(t, "https://fallback.example"),
+				)
+				tr.health.SetTuning(time.Second, 1, time.Minute, time.Second)
+				tr.health.MarkSuccess(1)
+				primaryHits := 0
+				tr.base = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Request: r}
+					resp.Body = io.NopCloser(strings.NewReader("answer"))
+					if r.URL.Host == "fallback.example" {
+						return resp, nil
+					}
+					primaryHits++
+					if !hungBody {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					body, w := io.Pipe()
+					context.AfterFunc(r.Context(), func() { w.CloseWithError(r.Context().Err()) })
+					resp.Body = body
+					return resp, nil
+				})
+				call := func() (string, error) {
+					ctx, cancel := context.WithTimeout(failover.WithOwnDeadline(t.Context()), budget)
+					defer cancel()
+					resp, err := tr.RoundTrip(jsonRPCPost(t, "https://primary.example", dummyReq).WithContext(ctx))
+					if err != nil {
+						return "", err
+					}
+					defer resp.Body.Close()
+					body, err := io.ReadAll(resp.Body)
+					return string(body), err
+				}
+
+				_, err := call()
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+				require.Equal(t, 0, tr.health.Active())
+
+				start := time.Now()
+				for range 3 {
+					body, err := call()
+					require.NoError(t, err)
+					require.Equal(t, "answer", body)
+				}
+				require.Equal(t, budget/2, time.Since(start)) // only the first of the three waits
+				require.Equal(t, 1, tr.health.Active())
+				require.Equal(t, 2, primaryHits)
+			})
+		}
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cosmossdk.io/log"
@@ -114,6 +115,33 @@ func TestMultiGRPC_PerAttemptTimeoutCascades(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "0xabc", got)
 	require.Equal(t, 1, mc.health.Active())
+}
+
+func TestMultiGRPC_ShortDeadlineFailsOverOffHungPrimary(t *testing.T) {
+	for _, budget := range []time.Duration{800 * time.Millisecond, 400 * time.Millisecond} {
+		synctest.Test(t, func(t *testing.T) {
+			m0 := new(MockBorApiClient)
+			m0.On("GetRootHash", mock.Anything, mock.Anything).
+				Run(func(args mock.Arguments) { <-args.Get(0).(context.Context).Done() }).
+				Return((*proto.GetRootHashResponse)(nil), status.Error(codes.DeadlineExceeded, "timeout"))
+			m1 := new(MockBorApiClient)
+			m1.On("GetRootHash", mock.Anything, mock.Anything).
+				Return(&proto.GetRootHashResponse{RootHash: "0xabc"}, nil)
+
+			mc := newTestMulti(m0, m1)
+			mc.health.SetTuning(time.Second, 1, time.Minute, time.Second)
+			mc.health.MarkSuccess(1)
+
+			for vote := range 3 {
+				ctx, cancel := context.WithTimeout(failover.WithOwnDeadline(t.Context()), budget)
+				_, err := mc.GetRootHash(ctx, 1, 2)
+				cancel()
+				require.Equal(t, vote == 0, err != nil, "only the call that finds the hang fails")
+			}
+			require.Equal(t, 1, mc.health.Active())
+			m0.AssertNumberOfCalls(t, "GetRootHash", 2)
+		})
+	}
 }
 
 func TestMultiGRPC_BatchCascades(t *testing.T) {

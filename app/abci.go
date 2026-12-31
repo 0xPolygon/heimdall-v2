@@ -24,6 +24,7 @@ import (
 	"github.com/0xPolygon/heimdall-v2/metrics"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	heimdallTypes "github.com/0xPolygon/heimdall-v2/types"
+	"github.com/0xPolygon/heimdall-v2/x/bor/failover"
 	borTypes "github.com/0xPolygon/heimdall-v2/x/bor/types"
 	checkpointTypes "github.com/0xPolygon/heimdall-v2/x/checkpoint/types"
 	clerkTypes "github.com/0xPolygon/heimdall-v2/x/clerk/types"
@@ -512,7 +513,7 @@ func (app *HeimdallApp) buildMilestoneProposition(ctx sdk.Context, height int64,
 	}
 
 	// Gate fork-specific proposition fields at the authenticated height, as VerifyVoteExtension does.
-	milestoneCtx := ctx.WithBlockHeight(height)
+	milestoneCtx := ctx.WithBlockHeight(height).WithContext(failover.WithOwnDeadline(ctx.Context()))
 	if budgetActive && hasSideTxs {
 		// The proposition runs before the side-tx loop: keep the rest of the budget for side txs.
 		mCtx, mCancel := context.WithDeadline(milestoneCtx.Context(), startTime.Add(milestoneWithSideTxsBudget))
