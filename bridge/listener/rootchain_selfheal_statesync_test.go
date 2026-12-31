@@ -172,6 +172,32 @@ func TestQueueMissingStateSyncs(t *testing.T) {
 		require.Equal(t, []int64{1, 2, 3, 1, 3}, hits.snapshot())
 	})
 
+	t.Run("doesn't start the second pass once canceled", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1}, old)
+		ctx, cancel := context.WithCancel(t.Context())
+		before := testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed)
+		refused := errors.New("broker down")
+		queue.On("SendTask", taskFor(1)).Return(nil, refused).Twice()
+		queue.On("SendTask", taskFor(1)).Run(func(mock.Arguments) { cancel() }).Return(nil, refused).Once()
+
+		rl.queueMissingStateSyncs(ctx, 1, 1)
+
+		queue.AssertExpectations(t)
+		require.Equal(t, []int64{1}, hits.snapshot())
+		require.Equal(t, before, testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed))
+	})
+
+	t.Run("skips an id heimdall already stored", func(t *testing.T) {
+		rl, queue, hits := setup(t, []int64{1}, old)
+		// Repoints the shared config at a heimdall that has the record.
+		newCheckpointAckTestListener(t, checkpointAckTestRoutes{"/clerk/event-records/1": `{"record":{"id":"1"}}`})
+
+		rl.queueMissingStateSyncs(t.Context(), 1, 1)
+
+		queue.AssertNotCalled(t, "SendTask", mock.Anything)
+		require.Empty(t, hits.snapshot())
+	})
+
 	t.Run("doesn't queue or count an id too recent to heal", func(t *testing.T) {
 		rl, queue, _ := setup(t, []int64{1}, func(int64) bool { return false })
 		before := testutil.ToFloat64(metrics.SelfHealStateSyncsProcessed)
