@@ -2,10 +2,12 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"math/big"
 	"testing"
 	"time"
 
+	"cosmossdk.io/log"
 	abci "github.com/cometbft/cometbft/abci/types"
 	cmtTypes "github.com/cometbft/cometbft/types"
 	"github.com/cosmos/cosmos-sdk/runtime"
@@ -21,6 +23,7 @@ import (
 	helpermocks "github.com/0xPolygon/heimdall-v2/helper/mocks"
 	"github.com/0xPolygon/heimdall-v2/sidetxs"
 	hmTypes "github.com/0xPolygon/heimdall-v2/types"
+	"github.com/0xPolygon/heimdall-v2/x/bor/failover"
 	borKeeper "github.com/0xPolygon/heimdall-v2/x/bor/keeper"
 	borTypes "github.com/0xPolygon/heimdall-v2/x/bor/types"
 	checkpointKeeper "github.com/0xPolygon/heimdall-v2/x/checkpoint/keeper"
@@ -160,4 +163,30 @@ func TestMilestoneFirst_GuardCheckpointNonRpBinding(t *testing.T) {
 			require.Equal(t, abci.ResponseVerifyVoteExtension_ACCEPT, vr.Status)
 		})
 	}
+}
+
+// Bor failover ignores short deadlines that are not marked as the node's own.
+func TestExtendVote_MilestoneBorCallsCarryOwnDeadline(t *testing.T) {
+	origZurich := helper.GetZurichHardforkHeight()
+	t.Cleanup(func() { helper.SetZurichHardforkHeight(origZurich) })
+	helper.SetZurichHardforkHeight(1)
+
+	_, app, ctx, validatorPrivKeys := SetupAppWithABCICtx(t)
+	extCommit, _, _, err := buildExtensionCommits(t, app, common.Hex2Bytes("000000000000000000000000000000000000000000000000000000000001dead"), app.StakeKeeper.GetAllValidators(ctx), validatorPrivKeys, 2, nil)
+	require.NoError(t, err)
+
+	health := failover.New(2, nil, failover.Metrics{}, log.NewNopLogger())
+	var short []bool
+	caller := new(helpermocks.IContractCaller)
+	caller.On("GetBorChainBlock", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			short = append(short, health.NewBudget(args.Get(0).(context.Context), 0, helper.DefaultBorRPCTimeout).Short())
+		}).
+		Return(nil, context.DeadlineExceeded)
+	app.MilestoneKeeper.IContractCaller = caller
+	app.caller = caller
+
+	_, err = app.ExtendVoteHandler()(ctx.WithBlockHeight(3), &abci.RequestExtendVote{Txs: [][]byte{extCommit}, Hash: []byte("test-hash"), Height: 3})
+	require.NoError(t, err)
+	require.Equal(t, []bool{true}, short)
 }

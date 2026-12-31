@@ -37,6 +37,7 @@ type endpointHealth struct {
 	healthy            bool
 	consecutiveSuccess int
 	healthySince       time.Time
+	suspectSince       time.Time // last time a call used up its caller's deadline here
 	lastErr            error
 }
 
@@ -260,12 +261,15 @@ func (h *Health) Promote(from, to int) bool {
 // the active endpoint unhealthy and cascades through Candidates (validated
 // endpoints only), promoting the first that succeeds. Each attempt is bounded
 // by attemptTimeout; the cascade stops once ctx is done (caller deadline or
-// cancellation). The caller must therefore budget more than one attemptTimeout
-// for a cascade to reach a fallback — ContractCaller uses GetBorChainCallTimeout
-// (attemptTimeout times the endpoint count) for exactly that.
+// cancellation). ContractCaller therefore budgets more than one attemptTimeout
+// (GetBorChainCallTimeout: attemptTimeout times the endpoint count); a caller
+// with a shorter deadline relies on Budget to reach a fallback.
 func Call[T any](h *Health, ctx context.Context, attemptTimeout time.Duration, fn func(context.Context, int) (T, error), retriable func(error) bool) (T, error) {
 	active := h.Active()
-	res, err := callOnce(ctx, attemptTimeout, active, fn)
+	budget := h.NewBudget(ctx, active, attemptTimeout)
+	defer budget.Finish(ctx)
+
+	res, err := callOnce(ctx, budget.AttemptTimeout(ctx, false), active, fn)
 	if err == nil {
 		h.MarkSuccess(active)
 		return res, nil
@@ -275,21 +279,22 @@ func Call[T any](h *Health, ctx context.Context, attemptTimeout time.Duration, f
 	}
 
 	h.MarkUnhealthy(active, err)
-	return callCandidates(h, ctx, attemptTimeout, active, err, fn, retriable)
+	return callCandidates(h, ctx, budget, active, err, fn, retriable)
 }
 
 func callCandidates[T any](
 	h *Health,
 	ctx context.Context,
-	attemptTimeout time.Duration,
+	budget Budget,
 	failed int,
 	lastErr error,
 	fn func(context.Context, int) (T, error),
 	retriable func(error) bool,
 ) (T, error) {
 	var zero T
-	for _, i := range h.Candidates(failed) {
-		res, err := callOnce(ctx, attemptTimeout, i, fn)
+	candidates := h.Candidates(failed)
+	for n, i := range candidates {
+		res, err := callOnce(ctx, budget.AttemptTimeout(ctx, n == len(candidates)-1), i, fn)
 		if err == nil {
 			if h.Promote(failed, i) {
 				return res, nil
@@ -314,10 +319,8 @@ func callOnce[T any](ctx context.Context, attemptTimeout time.Duration, i int, f
 // WithAttemptTimeout derives a per-attempt context bounding a single endpoint
 // attempt to timeout. It is a child of parent, so caller cancellation
 // propagates immediately to the in-flight attempt and the attempt never
-// outlives the caller's overall budget. Failover relies on that budget
-// exceeding a single attemptTimeout — ContractCaller sizes it via
-// GetBorChainCallTimeout (per-attempt timeout times the endpoint count) — so a
-// cascade has the room to reach a fallback within the same call.
+// outlives the caller's overall budget. See Budget for how timeout is chosen when
+// that budget does not cover a full attempt.
 func WithAttemptTimeout(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, timeout)
 }

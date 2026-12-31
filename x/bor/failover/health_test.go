@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cosmossdk.io/log"
@@ -310,4 +311,162 @@ func TestDefaults(t *testing.T) {
 	require.Equal(t, 3, DefaultConsecutiveThreshold)
 	require.Equal(t, 60*time.Second, DefaultPromotionCooldown)
 	require.Equal(t, 3*time.Second, DefaultProbeTimeout)
+}
+
+// Every vote makes two sequential calls inside one budget that is shorter than
+// the attempt timeout, as a milestone proposition does.
+func TestCall_ShortDeadline(t *testing.T) {
+	const (
+		ms   = time.Millisecond
+		hung = time.Hour
+	)
+	type delays []time.Duration // answer time per endpoint
+	for name, tc := range map[string]struct {
+		budget        time.Duration
+		onset         delays // both calls of the first vote; nil = same as later votes
+		first, second delays
+		lost          int // votes lost out of 50
+		active        int
+	}{
+		"hung primary, 800ms": {800 * ms, nil, delays{hung, ms}, delays{hung, ms}, 1, 1},
+		"hung primary, 400ms": {400 * ms, nil, delays{hung, ms}, delays{hung, ms}, 1, 1},
+		"two of three hung":   {400 * ms, nil, delays{hung, hung, ms}, delays{hung, hung, ms}, 1, 2},
+		"second call hangs":   {400 * ms, nil, delays{ms, ms}, delays{hung, ms}, 1, 1},
+		"slow primary":        {400 * ms, nil, delays{190 * ms, ms}, delays{190 * ms, ms}, 0, 0},
+		"both hung":           {400 * ms, nil, delays{hung, hung}, delays{hung, hung}, 50, 0},
+		// 150ms does not fit twice into halves of 400ms, so sharing costs one more
+		// vote before the primary gets its callers' whole deadline back.
+		"both slow after a hang": {400 * ms, delays{hung, hung}, delays{150 * ms, 150 * ms}, delays{150 * ms, 150 * ms}, 2, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := New(len(tc.first), nopProbe, Metrics{}, log.NewNopLogger())
+				h.consecutiveThreshold = 1
+				for i := 1; i < h.n; i++ {
+					validate(h, i)
+				}
+				call := func(ctx context.Context, d delays) error {
+					_, err := Call(h, ctx, time.Second, func(ctx context.Context, i int) (int, error) {
+						select {
+						case <-time.After(d[i]):
+							return i, nil
+						case <-ctx.Done():
+							return 0, ctx.Err()
+						}
+					}, always)
+					return err
+				}
+				lost := 0
+				for vote := range 50 {
+					first, second := tc.first, tc.second
+					if vote == 0 && tc.onset != nil {
+						first, second = tc.onset, tc.onset
+					}
+					ctx, cancel := context.WithTimeout(WithOwnDeadline(t.Context()), tc.budget)
+					if err := errors.Join(call(ctx, first), call(ctx, second)); err != nil {
+						require.ErrorIs(t, err, context.DeadlineExceeded)
+						lost++
+					}
+					cancel()
+				}
+				require.Equal(t, tc.lost, lost)
+				require.Equal(t, tc.active, h.Active())
+			})
+		})
+	}
+}
+
+func TestCall_CancellationDoesNotBlameActive(t *testing.T) {
+	for _, suspect := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newTestHealth(t, 2)
+			h.promotionCooldown = time.Minute
+			validate(h, 1)
+			h.setSuspect(0, suspect)
+			ctx, cancel := context.WithTimeout(WithOwnDeadline(t.Context()), 400*time.Millisecond)
+			defer cancel()
+			time.AfterFunc(150*time.Millisecond, cancel)
+
+			_, err := Call(h, ctx, time.Second, func(ctx context.Context, i int) (int, error) {
+				require.Equal(t, 0, i)
+				<-ctx.Done()
+				return 0, ctx.Err()
+			}, always)
+
+			require.ErrorIs(t, err, context.Canceled)
+			require.Equal(t, 0, h.Active())
+			require.Equal(t, []int{0}, h.Candidates(1))
+			require.Equal(t, suspect, h.suspect(0))
+		})
+	}
+}
+
+func TestBudget_AttemptTimeout(t *testing.T) {
+	const full = time.Second
+	for name, tc := range map[string]struct {
+		deadline time.Duration // 0 = none
+		suspect  bool
+		fallback bool // a healthy fallback exists
+		last     bool
+		want     time.Duration
+		after    bool // the active endpoint is suspect once the deadline passes
+	}{
+		"no deadline":              {0, true, true, false, full, true},
+		"covers a full attempt":    {full + 1, false, true, false, full, false},
+		"suspect, full attempt":    {full + 1, true, true, false, full, true},
+		"suspect, equal":           {full, true, true, false, full / 2, false},
+		"suspect, short":           {400 * time.Millisecond, true, true, false, 200 * time.Millisecond, false},
+		"suspect, no fallback":     {400 * time.Millisecond, true, false, false, full, true},
+		"suspect, last endpoint":   {400 * time.Millisecond, true, true, true, full, false},
+		"not suspect, short":       {400 * time.Millisecond, false, true, false, full, true},
+		"suspect, least time":      {minShortBudget, true, true, false, minShortBudget / 2, false},
+		"not suspect, least time":  {minShortBudget, false, true, false, full, true},
+		"suspect, too little time": {minShortBudget - 1, true, true, false, full, true},
+		"too little time to blame": {minShortBudget - 1, false, true, false, full, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newTestHealth(t, 2)
+				h.promotionCooldown = time.Minute
+				if tc.fallback {
+					validate(h, 1)
+				}
+				h.setSuspect(0, tc.suspect)
+				ctx := WithOwnDeadline(t.Context())
+				if tc.deadline > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.deadline)
+					defer cancel()
+				}
+				b := h.NewBudget(ctx, 0, full)
+				require.Equal(t, tc.want, b.AttemptTimeout(ctx, tc.last))
+
+				time.Sleep(tc.deadline)
+				synctest.Wait()
+				b.Finish(ctx)
+				require.Equal(t, tc.after, h.suspect(0))
+			})
+		})
+	}
+}
+
+// API clients choose the deadlines of their queries.
+func TestCall_ForeignShortDeadlineNeverMovesTraffic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newTestHealth(t, 2)
+		h.promotionCooldown = time.Minute
+		validate(h, 1)
+		for range 5 {
+			ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+			_, err := Call(h, ctx, time.Second, func(ctx context.Context, i int) (int, error) {
+				require.Equal(t, 0, i)
+				<-ctx.Done()
+				return 0, ctx.Err()
+			}, always)
+			cancel()
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		}
+		require.False(t, h.suspect(0))
+		require.Equal(t, []int{0}, h.Candidates(1))
+	})
 }
