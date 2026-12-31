@@ -19,13 +19,14 @@ var (
 		Help:      "Total number of missing nonce-gated stake events (StakeUpdate, SignerChange, UnstakeInit) processed by the self-heal loop",
 	})
 
-	// SelfHealStateSyncsProcessed counts missing StateSynced events
-	// successfully recovered.
+	// SelfHealStateSyncsProcessed counts missing StateSynced events handed to
+	// the clerk task queue, once per cycle an event is still missing. It
+	// doesn't tell whether heimdall stored them.
 	SelfHealStateSyncsProcessed = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: Namespace,
 		Subsystem: "self_healing",
 		Name:      "state_syncs_processed_total",
-		Help:      "Total number of missing StateSynced events processed by the self-heal loop",
+		Help:      "Total number of missing StateSynced events handed to the clerk task queue by the self-heal loop",
 	})
 
 	// SelfHealStakeNonceStuck counts self-heal cycles that skipped a validator

@@ -42,6 +42,11 @@ func (rl *RootChainListener) currentValidatorSlot() (validatorSlot, error) {
 // node; otherwise current validators submit it in slot order. It reports
 // whether the task was queued; the error is set only when queueing failed.
 func (rl *RootChainListener) handleLog(vLog types.Log, selectedEvent *abi.Event, slot validatorSlot) (bool, error) {
+	return rl.queueLog(vLog, selectedEvent, slot, rootChainTaskRetryCount)
+}
+
+// queueLog is handleLog with the number of retries the task gets.
+func (rl *RootChainListener) queueLog(vLog types.Log, selectedEvent *abi.Event, slot validatorSlot, retryCount int) (bool, error) {
 	spec, ok := rootChainEvents[selectedEvent.Name]
 	if !ok {
 		return false, nil
@@ -74,7 +79,7 @@ func (rl *RootChainListener) handleLog(vLog types.Log, selectedEvent *abi.Event,
 	rl.Logger.Info("RootChainListener: sending task", "eventName", selectedEvent.Name, "taskName", spec.task, "txHash", vLog.TxHash, "delay", delay)
 
 	start := time.Now()
-	queued, err := rl.sendTask(spec.task, rootChainTaskRetryCount, delay, stringArg(selectedEvent.Name), stringArg(string(logBytes)))
+	queued, err := rl.sendTask(spec.task, retryCount, delay, stringArg(selectedEvent.Name), stringArg(string(logBytes)))
 	util.LogElapsedTimeForStateSyncedEvent(event, "sendTask", start)
 
 	return queued, err

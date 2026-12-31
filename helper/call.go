@@ -554,13 +554,13 @@ func (c *ContractCaller) GetMainChainBlockTime(ctx context.Context, blockNum uin
 	ctx, cancel := context.WithTimeout(ctx, c.MainChainTimeout)
 	defer cancel()
 
-	latestBlock, err := c.MainChainClient.BlockByNumber(ctx, big.NewInt(0).SetUint64(blockNum))
+	header, err := c.MainChainClient.HeaderByNumber(ctx, big.NewInt(0).SetUint64(blockNum))
 	if err != nil {
 		Logger.Error(errUnableToConnect, "error", err)
 		return time.Time{}, err
 	}
 
-	return time.Unix(int64(latestBlock.Time()), 0), nil
+	return time.Unix(int64(header.Time), 0), nil
 }
 
 // GetBorChainBlock returns bor chain block header

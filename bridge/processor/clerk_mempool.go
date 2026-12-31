@@ -70,9 +70,10 @@ const (
 	// after it, a few at a time, and cost one retry each.
 	clerkMaxStoreWait = 10 * time.Minute
 
-	// clerkTaskRetries is the RetryCount the listener gives a clerk task. An
-	// accepted broadcast restores it: a task now lives until its record is
-	// stored, and transient errors over that life must not use up its budget.
+	// clerkTaskRetries is the RetryCount the listener gives a clerk task for a
+	// live event; self-heal gives more. An accepted broadcast restores it: a
+	// task now lives until its record is stored, and transient errors over that
+	// life must not use up its budget.
 	clerkTaskRetries = 5
 
 	// windowReleasedHeader marks a task that stopped holding the order window.
