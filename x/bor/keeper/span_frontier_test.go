@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"cosmossdk.io/collections"
 	corestore "cosmossdk.io/core/store"
 	"cosmossdk.io/log"
 	storetypes "cosmossdk.io/store/types"
@@ -276,4 +277,84 @@ func TestAddNewRawSpanDoesNotAdvanceFrontierWhenStoreFails(t *testing.T) {
 	err := keeper.AddNewRawSpan(context.Background(), &types.Span{Id: 1, EndBlock: 100})
 	require.ErrorIs(t, err, errSpanSet)
 	require.Equal(t, uint64(10), keeper.spanFrontier.max)
+}
+
+func TestWarmSpanEndFrontierFindsGreatestEndBlock(t *testing.T) {
+	testCases := []struct {
+		name    string
+		spans   []types.Span
+		wantMax uint64
+	}{
+		{
+			name:    "single span",
+			spans:   []types.Span{{Id: 0, EndBlock: 100}},
+			wantMax: 100,
+		},
+		{
+			name:    "last span does not hold the greatest end block",
+			spans:   []types.Span{{Id: 0, EndBlock: 100}, {Id: 1, EndBlock: 500}, {Id: 2, EndBlock: 300}},
+			wantMax: 500,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			key := storetypes.NewKVStoreKey(types.StoreKey)
+			testCtx := testutil.DefaultContextWithDB(t, key, storetypes.NewTransientStoreKey("transient_frontier_max"))
+			encCfg := moduletestutil.MakeTestEncodingConfig()
+			keeper := NewKeeper(
+				encCfg.Codec,
+				runtime.NewKVStoreService(key),
+				authtypes.NewModuleAddress(govtypes.ModuleName).String(),
+				nil,
+				nil,
+				nil,
+				nil,
+			)
+			for _, span := range tc.spans {
+				require.NoError(t, keeper.AddNewSpan(testCtx.Ctx, &span))
+			}
+
+			require.NoError(t, keeper.WarmSpanEndFrontier(testCtx.Ctx))
+			require.True(t, keeper.spanFrontier.ready)
+			require.Equal(t, tc.wantMax, keeper.spanFrontier.max)
+		})
+	}
+}
+
+// The scan can run on a gas-metered store, so it must cost the same gas as
+// reading all spans, and fail the same way on a span that does not decode.
+func TestScanMaxSpanEndBlockMatchesGetAllSpans(t *testing.T) {
+	key := storetypes.NewKVStoreKey(types.StoreKey)
+	testCtx := testutil.DefaultContextWithDB(t, key, storetypes.NewTransientStoreKey("transient_frontier_scan"))
+	encCfg := moduletestutil.MakeTestEncodingConfig()
+	keeper := NewKeeper(
+		encCfg.Codec,
+		runtime.NewKVStoreService(key),
+		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	for id := range uint64(3) {
+		require.NoError(t, keeper.AddNewSpan(testCtx.Ctx, &types.Span{Id: id, EndBlock: 100 * (id + 1), BorChainId: "137"}))
+	}
+
+	allCtx := testCtx.Ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	_, err := keeper.GetAllSpans(allCtx)
+	require.NoError(t, err)
+	scanCtx := testCtx.Ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	_, err = keeper.scanMaxSpanEndBlock(scanCtx)
+	require.NoError(t, err)
+	require.Equal(t, allCtx.GasMeter().GasConsumed(), scanCtx.GasMeter().GasConsumed())
+
+	corruptKey, err := collections.EncodeKeyWithPrefix(types.SpanPrefixKey.Bytes(), collections.Uint64Key, uint64(1))
+	require.NoError(t, err)
+	testCtx.Ctx.KVStore(key).Set(corruptKey, []byte{0xff})
+
+	_, wantErr := keeper.GetAllSpans(testCtx.Ctx)
+	require.Error(t, wantErr)
+	_, err = keeper.scanMaxSpanEndBlock(testCtx.Ctx)
+	require.EqualError(t, err, wantErr.Error())
 }

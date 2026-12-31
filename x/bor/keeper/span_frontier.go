@@ -3,6 +3,8 @@ package keeper
 import (
 	"context"
 	"sync"
+
+	"github.com/0xPolygon/heimdall-v2/x/bor/types"
 )
 
 // spanEndFrontier caches the greatest observed span EndBlock. A CacheContext write
@@ -49,14 +51,15 @@ func (k *Keeper) maxSpanEndBlock(ctx context.Context) (uint64, error) {
 	return maxEnd, nil
 }
 
+// scanMaxSpanEndBlock decodes one span at a time: holding all of them at once
+// costs hundreds of megabytes of heap at boot.
 func (k *Keeper) scanMaxSpanEndBlock(ctx context.Context) (maxEnd uint64, err error) {
-	spans, err := k.GetAllSpans(ctx)
+	err = k.spans.Walk(ctx, nil, func(_ uint64, span types.Span) (bool, error) {
+		maxEnd = max(maxEnd, span.EndBlock)
+		return false, nil
+	})
 	if err != nil {
 		return 0, err
-	}
-
-	for _, span := range spans {
-		maxEnd = max(maxEnd, span.EndBlock)
 	}
 
 	return maxEnd, nil
