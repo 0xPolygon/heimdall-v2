@@ -5,11 +5,15 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cosmossdk.io/log"
 	common "github.com/cometbft/cometbft/libs/service"
+	"github.com/cometbft/cometbft/rpc/client/mocks"
+	coretypes "github.com/cometbft/cometbft/rpc/core/types"
 	"github.com/cosmos/cosmos-sdk/client"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xPolygon/heimdall-v2/helper"
@@ -113,4 +117,65 @@ func TestStartWithCtx_ReturnsQueueConnectError(t *testing.T) {
 	err := StartWithCtx(context.Background(), client.Context{})
 	require.ErrorContains(t, err, "unsupported amqp url")
 	require.Contains(t, logs.String(), "Bridge: error connecting to queue")
+}
+
+func statusReply(catchingUp bool) *coretypes.ResultStatus {
+	return &coretypes.ResultStatus{SyncInfo: coretypes.SyncInfo{CatchingUp: catchingUp}}
+}
+
+func TestWaitUntilSynced(t *testing.T) {
+	statusErr := errors.New("rpc not up")
+	tests := []struct {
+		name     string
+		notReady []error // one not-ready reply each; nil means catching up
+	}{
+		{name: "already synced returns without waiting"},
+		{name: "catching up then synced waits one interval", notReady: []error{nil}},
+		{name: "status errors keep waiting", notReady: []error{statusErr, statusErr}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				node := &mocks.Client{}
+				for _, err := range tc.notReady {
+					node.On("Status", mock.Anything).Return(statusReply(true), err).Once()
+				}
+				node.On("Status", mock.Anything).Return(statusReply(false), nil).Once()
+				start := time.Now()
+
+				err := waitUntilSynced(context.Background(), client.Context{}.WithClient(node), waitDuration)
+
+				require.NoError(t, err)
+				require.Equal(t, time.Duration(len(tc.notReady))*waitDuration, time.Since(start))
+				node.AssertExpectations(t)
+			})
+		})
+	}
+}
+
+func TestWaitUntilSynced_Cancelled(t *testing.T) {
+	t.Run("before the first check", func(t *testing.T) {
+		node := &mocks.Client{}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		err := waitUntilSynced(ctx, client.Context{}.WithClient(node), waitDuration)
+
+		require.ErrorIs(t, err, context.Canceled)
+		node.AssertNotCalled(t, "Status", mock.Anything)
+	})
+	t.Run("during a wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			node := &mocks.Client{}
+			node.On("Status", mock.Anything).Return(statusReply(true), nil)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			start := time.Now()
+
+			err := waitUntilSynced(ctx, client.Context{}.WithClient(node), waitDuration)
+
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.Equal(t, time.Second, time.Since(start))
+		})
+	})
 }
